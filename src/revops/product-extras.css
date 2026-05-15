@@ -1,0 +1,102 @@
+/* Onboarding, toasts, mobile, alerts enhancements */
+.kpi-plain {
+  font-size: 9.5px;
+  line-height: 1.35;
+  margin: 2px 0 4px;
+  max-width: 220px;
+}
+
+.onboard-panel {
+  position: fixed;
+  bottom: 72px;
+  left: 16px;
+  z-index: 85;
+  width: min(320px, calc(100vw - 32px));
+  background: var(--panel-2);
+  border: 1px solid var(--hair-2);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+  font-size: 11px;
+}
+
+.onboard-h {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--hair);
+}
+.onboard-h .x { margin-left: auto; cursor: pointer; color: var(--dim); }
+.onboard-list { list-style: none; margin: 0; padding: 8px 12px 12px; }
+.onboard-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  color: var(--muted);
+}
+.onboard-list li.done { color: var(--dim); text-decoration: line-through; }
+.onboard-check { font-weight: 800; width: 14px; }
+
+.scope-banner {
+  padding: 6px 12px;
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  background: rgba(125, 211, 252, 0.08);
+  border-bottom: 1px solid var(--hair);
+  color: var(--muted);
+}
+.scope-banner b { color: var(--accent); font-weight: 700; }
+
+.rcr-toast {
+  position: fixed;
+  top: 44px;
+  right: 16px;
+  z-index: 90;
+  padding: 10px 16px;
+  background: var(--panel-2);
+  border: 1px solid var(--green);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  animation: rcr-toast-in 0.25s ease;
+}
+@keyframes rcr-toast-in {
+  from { opacity: 0; transform: translateY(-8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.alert-act.primary { color: var(--accent); font-weight: 800; }
+.alert-suggest { font-size: 10px; margin-top: 4px; line-height: 1.4; }
+
+.saved-views-bar { border-bottom: 1px solid var(--hair); }
+
+body[data-paper="on"] .rcr-toast {
+  border-color: #1a6e3a;
+  background: #fff8ea;
+}
+
+@media (max-width: 900px) {
+  .term { grid-template-rows: auto auto 1fr auto; }
+  .bar { flex-wrap: wrap; height: auto; min-height: 32px; }
+  .bar-meta { display: none; }
+  .display-mode-menu,
+  .bar-group-menu { max-width: calc(100vw - 24px); }
+  .kpi-strip { grid-template-columns: repeat(2, 1fr) !important; }
+  .dash-grid { grid-template-columns: 1fr !important; }
+  .onboard-panel { left: 8px; right: 8px; width: auto; bottom: 56px; }
+}
+
+@media print {
+  .bar-group-menu,
+  .onboard-panel,
+  .help-fab,
+  .intro-fab,
+  .app-bottom-left-dock,
+  .app-bottom-right-dock,
+  .launcher-fab,
+  .intro-fab,
+  .rcr-toast,
+  .tweaks-panel { display: none !important; }
+  .term { height: auto; overflow: visible; }
+}

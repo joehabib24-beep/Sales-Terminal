@@ -1,0 +1,143 @@
+/* =========================================================================
+   DISPLAY MODES — alternate shells beyond default Trading Floor
+   body[data-ui="trading" | "mission" | "phosphor" | "paper"]
+   Paper variables live in terminal.css (data-paper); synced from data-ui.
+   ========================================================================= */
+
+/* Mission Control — blue glass, Inter-forward, softer radii feel */
+body[data-ui="mission"] {
+  --bg: #050a14;
+  --panel: #0c1628;
+  --panel-2: #111f36;
+  --panel-3: #152a48;
+  --hair: rgba(240, 246, 255, 0.07);
+  --hair-2: rgba(240, 246, 255, 0.14);
+  --hair-3: rgba(240, 246, 255, 0.24);
+  --text: #f0f6ff;
+  --muted: rgba(240, 246, 255, 0.7);
+  --dim: rgba(240, 246, 255, 0.42);
+  --accent: #009cde;
+  --green: #34d399;
+  --red: #f87171;
+  --yellow: #fbbf24;
+  --blue: #4bbee3;
+  --magenta: #a78bfa;
+  --grid: rgba(0, 156, 222, 0.05);
+  --b1: #4bbee3;
+  --b2: #009cde;
+  --b3: #34d399;
+  --b4: #fbbf24;
+  --b5: #f87171;
+  --b6: #a78bfa;
+  --font-stack: "Inter", "Segoe UI", system-ui, sans-serif;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+body[data-ui="mission"] {
+  background-image:
+    radial-gradient(900px 400px at 15% -5%, rgba(75, 190, 227, 0.2), transparent 55%),
+    radial-gradient(700px 350px at 95% 0%, rgba(0, 156, 222, 0.14), transparent 50%),
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: auto, auto, 56px 56px, 56px 56px;
+}
+
+body[data-ui="mission"] .bar-group-item:hover,
+body[data-ui="mission"] .bar-group-item.on {
+  background: rgba(0, 156, 222, 0.12);
+  color: var(--accent);
+}
+
+body[data-ui="mission"] .chip.on {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: rgba(0, 156, 222, 0.1);
+}
+
+body[data-ui="mission"] .btn.primary {
+  color: #fff;
+}
+
+body[data-ui="mission"] .kpi-cell .v,
+body[data-ui="mission"] .bigstat {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+/* Phosphor Desk — green CRT / classic desk terminal */
+body[data-ui="phosphor"] {
+  --bg: #010503;
+  --panel: #030a06;
+  --panel-2: #051208;
+  --panel-3: #071a0c;
+  --hair: rgba(57, 255, 20, 0.08);
+  --hair-2: rgba(57, 255, 20, 0.16);
+  --hair-3: rgba(57, 255, 20, 0.28);
+  --text: #d4ffc8;
+  --muted: rgba(180, 255, 160, 0.65);
+  --dim: rgba(120, 200, 100, 0.45);
+  --accent: #39ff14;
+  --green: #39ff14;
+  --red: #ff3355;
+  --yellow: #c8e600;
+  --blue: #5eead4;
+  --magenta: #7fff9a;
+  --grid: rgba(57, 255, 20, 0.035);
+  --b1: #39ff14;
+  --b2: #5eead4;
+  --b3: #c8e600;
+  --b4: #7fff9a;
+  --b5: #ff3355;
+  --b6: #a3ff6e;
+  --font-stack: "IBM Plex Mono", "JetBrains Mono", ui-monospace, monospace;
+}
+
+body[data-ui="phosphor"] {
+  background-image:
+    radial-gradient(ellipse 80% 50% at 50% 0%, rgba(57, 255, 20, 0.06), transparent 70%),
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: auto, 40px 40px, 40px 40px;
+}
+
+body[data-ui="phosphor"] .tape {
+  background: #000;
+  color: #39ff14;
+}
+
+body[data-ui="phosphor"] .tape-label {
+  background: linear-gradient(90deg, #000 60%, transparent);
+  color: var(--accent);
+}
+
+body[data-ui="phosphor"] .btn.primary {
+  background: var(--accent);
+  color: #010503;
+  border-color: var(--accent);
+}
+
+body[data-ui="phosphor"] .btn.primary:hover {
+  background: transparent;
+  color: var(--accent);
+}
+
+body[data-ui="phosphor"] .bar-group-item:hover,
+body[data-ui="phosphor"] .bar-group-item.on {
+  background: rgba(57, 255, 20, 0.1);
+  color: var(--accent);
+}
+
+body[data-ui="phosphor"] .chip.on {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: rgba(57, 255, 20, 0.08);
+}
+
+body[data-ui="phosphor"] .help-fab {
+  background: linear-gradient(135deg, #0a1a0c, #051008);
+  border-color: rgba(57, 255, 20, 0.45);
+  color: var(--accent);
+}
+
+/* Trading floor = default terminal.css palette (data-ui="trading") */

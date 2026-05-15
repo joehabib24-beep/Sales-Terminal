@@ -1,0 +1,85 @@
+/* =========================================================================
+   PAPER MODE — print-friendly palette with WCAG-friendly contrast on cream
+   ========================================================================= */
+
+body[data-paper="on"] {
+  --ring-over: #1a6e3a;
+  --b1: #5b3d8f;
+  --b2: #155f8a;
+  --b3: #1a6e3a;
+  --b4: #9a5f00;
+  --b5: #b84a00;
+  --b6: #7a2773;
+  --chart-track: rgba(40, 30, 10, 0.14);
+  --chart-label: #3d3428;
+}
+
+body[data-paper="on"] .up { color: #1a6e3a !important; }
+body[data-paper="on"] .dn { color: #9a1a1a !important; }
+body[data-paper="on"] .fl { color: #8a6300 !important; }
+body[data-paper="on"] .amber { color: #9a5f00; }
+
+body[data-paper="on"] .ring-cell.ring-over .ring-l,
+body[data-paper="on"] .ring-cell.ring-over .ring-v span {
+  color: var(--ring-over) !important;
+}
+
+body[data-paper="on"] .ring-cell svg circle[stroke="var(--hair-2)"] {
+  stroke: var(--chart-track);
+}
+
+body[data-paper="on"] .crings-svg g[stroke="var(--hair)"] {
+  stroke: var(--chart-track);
+}
+
+body[data-paper="on"] .crings-legend-row .dim,
+body[data-paper="on"] .crings-delta.dim {
+  color: var(--chart-label);
+}
+
+body[data-paper="on"] .crings-stage {
+  color: var(--text);
+}
+
+body[data-paper="on"] .heat-cell {
+  color: var(--text);
+  font-weight: 600;
+}
+
+body[data-paper="on"] .tag.b { background: rgba(21, 95, 138, 0.12); color: #155f8a; border-color: rgba(21, 95, 138, 0.35); }
+body[data-paper="on"] .tag.w { background: rgba(154, 95, 0, 0.12); color: #9a5f00; border-color: rgba(154, 95, 0, 0.35); }
+body[data-paper="on"] .tag.n { background: rgba(26, 110, 58, 0.12); color: #1a6e3a; border-color: rgba(26, 110, 58, 0.35); }
+body[data-paper="on"] .tag.c { background: rgba(154, 26, 26, 0.1); color: #9a1a1a; border-color: rgba(154, 26, 26, 0.3); }
+
+body[data-paper="on"] .problem-dot {
+  background: #9a1a1a;
+  box-shadow: 0 0 0 2px rgba(154, 26, 26, 0.25);
+}
+
+body[data-paper="on"] .wf-bar.wf-add,
+body[data-paper="on"] .wf-bar.add { background: #1a6e3a; }
+body[data-paper="on"] .wf-bar.wf-slp,
+body[data-paper="on"] .wf-bar.slp { background: #9a1a1a; }
+body[data-paper="on"] .wf-bar.wf-pull,
+body[data-paper="on"] .wf-bar.pull { background: #155f8a; }
+
+body[data-paper="on"] .help-fab {
+  background: linear-gradient(135deg, #fff8ea, #ece2cf);
+  border-color: #9a5f00;
+  color: #9a5f00;
+}
+
+body[data-paper="on"] .display-mode-swatch[data-ui="trading"],
+body[data-paper="on"] .display-mode-swatch[data-ui="phosphor"],
+body[data-paper="on"] .display-mode-swatch[data-ui="mission"] {
+  opacity: 0.85;
+}
+
+body[data-paper="on"] .rep-comp-cell {
+  background: #ece2cf;
+  border-color: rgba(40, 30, 10, 0.18);
+}
+
+body[data-paper="on"] .rep-comp-score.up { color: #1a6e3a; }
+body[data-paper="on"] .rep-comp-score.fl { color: #8a6300; }
+body[data-paper="on"] .rep-comp-score.dn { color: #9a1a1a; }

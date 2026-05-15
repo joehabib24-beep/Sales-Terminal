@@ -1,0 +1,9 @@
+.orbit-logo {
+  display: block;
+  flex-shrink: 0;
+}
+
+.orbit-logo-wordmark {
+  height: auto;
+  max-width: 100%;
+}

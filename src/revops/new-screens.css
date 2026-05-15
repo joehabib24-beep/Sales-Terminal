@@ -1,0 +1,184 @@
+/* =========================================================================
+   NEW SCREENS: Renewal Review · Marketing · Forecast Snapshot
+   ========================================================================= */
+
+/* RENEWAL REVIEW ========================================================= */
+.q-row {
+  display: grid; grid-template-columns: 60px 1fr 140px;
+  gap: 10px; align-items: center;
+  padding: 6px 8px;
+  cursor: pointer;
+  border-bottom: 1px dotted var(--hair);
+}
+.q-row:last-child { border-bottom: none; }
+.q-row:hover { background: rgba(255,181,71,.05); }
+.q-row.q-row-on { background: rgba(255,181,71,.08); }
+.q-label { font-family: var(--font-mono); font-weight: 800; letter-spacing: .04em; font-size: 11px; }
+.q-track { height: 18px; background: var(--hair); position: relative; }
+.q-fill { position: absolute; top: 0; bottom: 0; left: 0; background: var(--accent); opacity: .55; }
+.q-risk-fill { position: absolute; top: 0; bottom: 0; left: 0; background: var(--red); }
+.q-num { text-align: right; font-size: 11px; }
+
+.perf-row {
+  display: grid;
+  grid-template-columns: 150px 1fr 60px 90px;
+  gap: 10px; align-items: center;
+  padding: 5px 0;
+  border-bottom: 1px dotted var(--hair);
+  font-size: 11px;
+}
+.perf-row:last-child { border-bottom: none; }
+.perf-l { color: var(--muted); font-weight: 600; font-size: 10.5px; }
+.perf-track { height: 14px; background: var(--hair); position: relative; }
+.perf-fill { height: 100%; }
+.perf-tgt { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--text); }
+.perf-v { text-align: right; font-weight: 800; }
+.perf-tgt-lbl { text-align: right; font-size: 9px; }
+
+.rr-flag-row {
+  display: grid; grid-template-columns: 1fr 80px;
+  gap: 10px; align-items: center;
+  padding: 8px 14px;
+  border-bottom: 1px dotted var(--hair);
+  cursor: pointer;
+}
+.rr-flag-row:last-child { border-bottom: none; }
+.rr-flag-row:hover { background: rgba(255,107,107,.05); }
+.rr-flag-acct { font-size: 11.5px; }
+.rr-flag-flags { font-size: 9.5px; color: var(--dim); margin-top: 2px; }
+.rr-flag-r { text-align: right; }
+.rr-flag-arr { font-size: 12px; font-weight: 800; }
+.rr-flag-sig { font-size: 10px; font-weight: 800; margin-top: 2px; }
+
+.rr-action-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+.rr-action-table th {
+  font-size: 9px; letter-spacing: .14em; text-transform: uppercase; color: var(--dim);
+  font-weight: 700; text-align: left; padding: 8px 10px;
+  border-bottom: 1px solid var(--hair-2); background: var(--panel-2);
+}
+.rr-action-table td { padding: 7px 10px; border-bottom: 1px dotted var(--hair); vertical-align: middle; }
+.rr-action-table tr:hover td { background: rgba(255,181,71,.04); }
+.rr-action-table tr.problem-row td { background: rgba(255,107,107,.05); }
+.rr-action-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.rr-action-table .mono-num { font-variant-numeric: tabular-nums; font-weight: 700; }
+
+/* MARKETING ============================================================== */
+.io-split {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 1px;
+  background: var(--hair);
+  border: 1px solid var(--hair);
+  margin-bottom: 6px;
+}
+.io-cell { background: var(--panel-2); padding: 8px 10px; }
+.io-k { font-size: 8.5px; letter-spacing: .14em; color: var(--dim); font-weight: 700; }
+.io-v { font-size: 18px; font-weight: 800; margin-top: 2px; }
+.io-d { font-size: 10px; }
+.io-bar { display: flex; height: 8px; }
+.io-bar-in { background: var(--green); }
+.io-bar-out { background: var(--accent); }
+
+.icp-dist { display: flex; flex-direction: column; gap: 4px; padding: 4px 0; }
+.icp-dist-row {
+  display: grid; grid-template-columns: 70px 1fr 50px 50px;
+  gap: 8px; align-items: center;
+  font-size: 11px;
+}
+.icp-dist-l { font-weight: 600; color: var(--muted); font-size: 10.5px; }
+.icp-dist-bar { height: 14px; background: var(--hair); }
+.icp-dist-fill { height: 100%; }
+.icp-dist-v { text-align: right; font-weight: 700; }
+.icp-dist-pct { text-align: right; font-weight: 800; }
+
+.sdr-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--hair); padding: 1px; }
+.sdr-cell { background: var(--panel); padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
+.sdr-h { display: flex; justify-content: space-between; font-size: 9px; letter-spacing: .14em; color: var(--dim); font-weight: 700; }
+.sdr-v { font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.sdr-d { font-size: 10.5px; color: var(--muted); }
+.sdr-sentiment { display: flex; height: 4px; margin-top: 4px; }
+
+/* FORECAST SNAPSHOT ===================================================== */
+.snap-rail {
+  display: flex; gap: 4px;
+  padding: 8px 14px;
+  background: var(--panel-2);
+  border-bottom: 1px solid var(--hair-2);
+  overflow-x: auto;
+  align-items: stretch;
+}
+.snap-rail-l { display: flex; flex-direction: column; justify-content: center; min-width: 140px; }
+
+.snap-tile {
+  background: var(--panel); border: 1px solid var(--hair);
+  padding: 8px 10px;
+  min-width: 100px;
+  cursor: pointer;
+  transition: all .12s ease;
+}
+.snap-tile:hover { border-color: var(--accent); }
+.snap-tile.on { border-color: var(--accent); background: rgba(255,181,71,.08); }
+.snap-tile.live { box-shadow: inset 0 -2px 0 var(--green); }
+.snap-tile.on.live { box-shadow: inset 0 -2px 0 var(--green), 0 0 0 1px var(--accent); }
+.snap-tile-h { font-family: var(--font-mono); font-size: 9px; letter-spacing: .14em; color: var(--dim); font-weight: 700; }
+.snap-tile.live .snap-tile-h { color: var(--green); }
+.snap-tile.on .snap-tile-h { color: var(--accent); }
+.snap-tile-callable { font-size: 14px; font-weight: 800; margin-top: 2px; }
+.snap-tile-pct { font-family: var(--font-mono); font-size: 9.5px; color: var(--dim); margin-top: 2px; }
+
+.snap-comp { padding: 8px 0; }
+.snap-comp-bar { display: flex; height: 32px; }
+.snap-comp-seg {
+  position: relative; display: flex; flex-direction: column; justify-content: center;
+  padding: 4px 8px; color: #000; overflow: hidden;
+}
+.snap-comp-seg-l { font-size: 9px; letter-spacing: .14em; font-weight: 700; }
+.snap-comp-seg-v { font-size: 11px; font-weight: 800; }
+.snap-comp-tgt {
+  position: relative;
+  display: flex; justify-content: space-between;
+  padding: 4px 0;
+  font-size: 10px;
+}
+.snap-comp-tgt-line {
+  position: absolute; top: -34px; bottom: 0; width: 3px;
+  background: var(--text); transform: translateX(-50%);
+}
+.snap-comp-rows {
+  display: flex; flex-direction: column; gap: 3px;
+  margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--hair);
+}
+.snap-comp-row {
+  display: flex; justify-content: space-between;
+  font-size: 11px; padding: 2px 0;
+}
+
+.snap-moves-table { width: 100%; border-collapse: collapse; }
+.snap-moves-table th {
+  font-size: 9px; letter-spacing: .14em; text-transform: uppercase; color: var(--dim);
+  font-weight: 700; padding: 8px 10px; text-align: left;
+  border-bottom: 1px solid var(--hair-2); background: var(--panel-2);
+}
+.snap-moves-table td { padding: 6px 10px; font-size: 11px; border-bottom: 1px dotted var(--hair); vertical-align: middle; }
+.snap-moves-table tr:hover td { background: rgba(255,181,71,.04); }
+.snap-moves-table tr.problem-row td { background: rgba(255,107,107,.04); }
+.snap-moves-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+
+.snap-move-tag {
+  font-family: var(--font-mono); font-size: 9px; font-weight: 800; letter-spacing: .04em;
+  padding: 3px 6px;
+}
+.snap-move-in   { background: rgba(74,222,128,.15); color: var(--green); }
+.snap-move-pull { background: rgba(74,222,128,.15); color: var(--green); }
+.snap-move-won  { background: rgba(74,222,128,.22); color: var(--green); }
+.snap-move-out  { background: rgba(255,219,128,.15); color: var(--yellow); }
+.snap-move-slip { background: rgba(255,219,128,.22); color: var(--yellow); }
+.snap-move-lost { background: rgba(255,107,107,.18); color: var(--red); }
+
+.snap-reps-table { width: 100%; border-collapse: collapse; }
+.snap-reps-table th {
+  font-size: 9px; letter-spacing: .14em; text-transform: uppercase; color: var(--dim);
+  font-weight: 700; padding: 8px 10px; text-align: left;
+  border-bottom: 1px solid var(--hair-2); background: var(--panel-2);
+}
+.snap-reps-table td { padding: 7px 10px; font-size: 11px; border-bottom: 1px dotted var(--hair); }
+.snap-reps-table tr:hover td { background: rgba(255,181,71,.04); }
+.snap-reps-table .num { text-align: right; font-variant-numeric: tabular-nums; }

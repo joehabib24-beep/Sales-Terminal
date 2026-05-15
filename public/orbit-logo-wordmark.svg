@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 48" fill="none" role="img" aria-label="Orbit">
+  <defs>
+    <linearGradient id="ow-stroke" x1="4" y1="4" x2="44" y2="44" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7dd3fc"/>
+      <stop offset="52%" stop-color="#a78bfa"/>
+      <stop offset="100%" stop-color="#e879f9"/>
+    </linearGradient>
+    <linearGradient id="ow-text" x1="56" y1="8" x2="196" y2="40" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="55%" stop-color="#e9d5ff"/>
+      <stop offset="100%" stop-color="#a78bfa"/>
+    </linearGradient>
+    <radialGradient id="ow-dot-glow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(34 18) scale(8)">
+      <stop offset="0%" stop-color="#7dd3fc" stop-opacity="0.5"/>
+      <stop offset="100%" stop-color="#7dd3fc" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <g transform="translate(4 4) scale(0.625)">
+    <ellipse cx="32" cy="32" rx="27" ry="11.5" stroke="url(#ow-stroke)" stroke-width="1.5" stroke-opacity="0.38" transform="rotate(-22 32 32)"/>
+    <ellipse cx="32" cy="32" rx="21" ry="9" stroke="url(#ow-stroke)" stroke-width="2" stroke-opacity="0.62" transform="rotate(14 32 32)"/>
+    <ellipse cx="32" cy="32" rx="15" ry="6.5" stroke="url(#ow-stroke)" stroke-width="2.25" stroke-opacity="0.92"/>
+    <circle cx="46" cy="26" r="8" fill="url(#ow-dot-glow)"/>
+    <circle cx="46" cy="26" r="3.25" fill="#7dd3fc"/>
+    <circle cx="46" cy="26" r="1.35" fill="#fff" fill-opacity="0.85"/>
+  </g>
+  <text x="56" y="33" fill="url(#ow-text)" font-family="Inter, system-ui, -apple-system, sans-serif" font-size="26" font-weight="800" letter-spacing="-0.04em">Orbit</text>
+</svg>
