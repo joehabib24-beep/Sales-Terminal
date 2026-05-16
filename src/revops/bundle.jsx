@@ -4027,6 +4027,48 @@ const HUB_MASS_REMINDER_TRIGGERS = [
 
 const HUB_MASS_TRIGGER_IDS = HUB_MASS_REMINDER_TRIGGERS.map((t) => t.id);
 
+/** Demo estimate — open opps + team flags that would fan out on Mass manage (not watch-card count). */
+function estimateHubMassNudgeCount(snap) {
+  try {
+    const RD = window.RD;
+    if (!RD) return { total: 24, deals: 18, team: 6 };
+
+    const open = RD.DEALS.filter((d) => !d.stage.startsWith("Closed"));
+    const dealIds = new Set();
+
+    for (const d of open) {
+      let hit = false;
+      if (d.closeOffset < 0) hit = true;
+      if (d.slippedQ || (d.closeOffset > 28 && d.stageAge > 22)) hit = true;
+      if (d.stageAge > 32 || (typeof window.isStalledDeal === "function" && window.isStalledDeal(d))) hit = true;
+      if (d.stageAge > 12 && d.lastActivity > 9) hit = true;
+      if (d.amount >= 120000 && d.meetings < 5 && d.closeOffset <= 21) hit = true;
+      if (d.amount >= 200000 && d.multiThread < 3 && !["Discovery", "SQL"].includes(d.stage)) hit = true;
+      if (d.competitor && d.riskScore >= 50) hit = true;
+      if (d.forecast === "Commit" && d.riskScore >= 58) hit = true;
+      if (d.riskScore >= 72) hit = true;
+      if (hit) dealIds.add(d.id);
+    }
+
+    let team = 0;
+    if (snap) {
+      team += Math.min(6, snap.coldReps || 0);
+      if (snap.pctTarget < 92) team += 2;
+      team += Math.min(6, snap.renewAtRisk || 0);
+      team += Math.min(4, snap.crit || 0);
+      team += Math.min(3, Math.round((snap.warn || 0) / 2));
+      if (snap.pctTarget < 88) team += 1;
+      team += Math.min(5, Math.max(2, Math.round((snap.sql || 0) / 900)));
+    }
+
+    const deals = dealIds.size;
+    const total = deals + team;
+    return { total, deals, team };
+  } catch (e) {
+    return { total: 24, deals: 18, team: 6 };
+  }
+}
+
 function loadHubWatchDone() {
   try {
     const raw = localStorage.getItem(HUB_WATCH_DONE_KEY);
@@ -4277,9 +4319,7 @@ function tryGrowOrbitFit(fit, gap, angles) {
   return cur;
 }
 
-/**
- * Oval orbit — AABB clearance, capped to the visible canvas.
- */
+/** Oval orbit — AABB clearance, capped to the visible canvas. */
 function computeOrbitLayout() {
   const angles = Array.from({ length: ORBIT_LANES }, (_, i) => funnelPolarAngle(i));
   const boxPad = 44;
@@ -5238,6 +5278,14 @@ function HubPulseTargetBar({ label, pct, targetPct, tone, tip }) {
   );
 }
 
+function hubPeriodChipLabel(kind, item, variant) {
+  if (variant !== "sheet") return item.label;
+  if (kind === "when" && item.id === "ahead2") return "Plus 2";
+  if (kind === "compare" && item.id === "forward") return "Forward plan";
+  if (kind === "compare" && item.id === "prior") return "Prior window";
+  return item.label;
+}
+
 function HubPeriodSelector({ period, onChange, variant = "rail" }) {
   const p = normalizeHubPeriod(period);
   const setWhen = (when) => onChange({ ...p, when });
@@ -5245,15 +5293,22 @@ function HubPeriodSelector({ period, onChange, variant = "rail" }) {
   const setCompare = (compare) => onChange({ ...p, compare });
   const meta = hubPeriodMeta(p);
   const isArc = variant === "arc";
+  const isSheet = variant === "sheet";
+  const compact = isArc || isSheet;
 
   return (
     <div
-      className={"home-hub-period" + (isArc ? " home-hub-period--arc" : "")}
+      className={
+        "home-hub-period"
+        + (isArc ? " home-hub-period--arc" : "")
+        + (isSheet ? " home-hub-period--sheet" : "")
+      }
       role="group"
       aria-label="Timeframe for orbit metrics"
       data-hub-period-sync="1"
+      data-tour={isSheet ? "arc-period" : undefined}
     >
-      {!isArc && <p className="home-hub-period-heading">Timeframe</p>}
+      {!compact && <p className="home-hub-period-heading">Timeframe</p>}
       <div className="home-hub-period-row">
         <span className="home-hub-period-axis-label">Period</span>
         <div className="home-hub-period-chips">
@@ -5266,7 +5321,7 @@ function HubPeriodSelector({ period, onChange, variant = "rail" }) {
               aria-label={w.id === "ahead2" ? "Two periods ahead" : w.label}
               onClick={() => setWhen(w.id)}
             >
-              {w.label}
+              {hubPeriodChipLabel("when", w, variant)}
             </button>
           ))}
         </div>
@@ -5286,7 +5341,7 @@ function HubPeriodSelector({ period, onChange, variant = "rail" }) {
               aria-pressed={p.grain === g.id}
               onClick={() => setGrain(g.id)}
             >
-              {g.label}
+              {hubPeriodChipLabel("grain", g, variant)}
             </button>
           ))}
         </div>
@@ -5302,7 +5357,7 @@ function HubPeriodSelector({ period, onChange, variant = "rail" }) {
               aria-pressed={p.compare === c.id}
               onClick={() => setCompare(c.id)}
             >
-              {c.label}
+              {hubPeriodChipLabel("compare", c, variant)}
             </button>
           ))}
         </div>
@@ -5877,7 +5932,17 @@ function hubFunnelFocusables(root) {
   );
 }
 
-function HubFunnelSheet({ open, onClose, ringNodes, snap, onOpenLane, onMetricClick, highlightLaneId }) {
+function HubFunnelSheet({
+  open,
+  onClose,
+  ringNodes,
+  snap,
+  onOpenLane,
+  onMetricClick,
+  highlightLaneId,
+  period,
+  onPeriodChange,
+}) {
   const panelRef = useRef(null);
   const closeBtnRef = useRef(null);
   const lastFocusRef = useRef(null);
@@ -5963,25 +6028,32 @@ function HubFunnelSheet({ open, onClose, ringNodes, snap, onOpenLane, onMetricCl
         aria-modal="true"
         aria-labelledby={HUB_ORBIT_ARC_TITLE_ID}
       >
-        <header className="home-hub-funnel-sheet-head">
-          <div className="home-hub-funnel-sheet-head-text">
-            <span className="home-hub-funnel-sheet-eyebrow">Clockwise funnel</span>
-            <h2 id={HUB_ORBIT_ARC_TITLE_ID} className="home-hub-funnel-sheet-title">
-              Orbit Arc
-            </h2>
-            <p className="home-hub-funnel-sheet-lede">
-              Full-width rows in ring order — up to three key metrics per lane; ··· opens the full drawer.
-            </p>
+        <header className="home-hub-funnel-sheet-head home-hub-funnel-sheet-head--with-period">
+          <div className="home-hub-funnel-sheet-head-inner">
+            <div className="home-hub-funnel-sheet-head-text">
+              <span className="home-hub-funnel-sheet-eyebrow">Clockwise funnel</span>
+              <h2 id={HUB_ORBIT_ARC_TITLE_ID} className="home-hub-funnel-sheet-title">
+                Orbit Arc
+              </h2>
+              <p className="home-hub-funnel-sheet-lede">
+                Full-width rows in ring order — up to three key metrics per lane; ··· opens the full drawer.
+              </p>
+            </div>
+            {period != null && typeof onPeriodChange === "function" ? (
+              <div className="home-hub-funnel-sheet-head-period">
+                <HubPeriodSelector variant="sheet" period={period} onChange={onPeriodChange} />
+              </div>
+            ) : null}
+            <button
+              ref={closeBtnRef}
+              type="button"
+              className="home-hub-funnel-sheet-close"
+              onClick={onClose}
+              aria-label="Close Orbit Arc"
+            >
+              ✕
+            </button>
           </div>
-          <button
-            ref={closeBtnRef}
-            type="button"
-            className="home-hub-funnel-sheet-close"
-            onClick={onClose}
-            aria-label="Close Orbit Arc"
-          >
-            ✕
-          </button>
         </header>
         <div
           className="home-hub-orbit-arc-rows"
@@ -6209,7 +6281,8 @@ function HubFunnelNavButton({ className, onClick, active, label, title, tourAnch
   );
 }
 
-function HubMassRemindersModal({ onClose }) {
+function HubMassRemindersModal({ onClose, nudgeEstimate }) {
+  const est = nudgeEstimate || { total: 0, deals: 0, team: 0 };
   const [triggersOn, setTriggersOn] = useState(() => new Set(HUB_MASS_TRIGGER_IDS));
   const [recipients, setRecipients] = useState({
     owner: true,
@@ -6330,8 +6403,9 @@ function HubMassRemindersModal({ onClose }) {
               Mass manage · team nudges
             </h2>
             <p className="home-hub-mass-modal-lede">
-              Pick what Rev Ops or a manager wants the field reminded about. In production this fans out to
-              Microsoft Teams or email with owners, coverage (SDR), and managers on the thread.
+              First pass: clear <strong>Watch out</strong> cards one-by-one below. Then queue{" "}
+              <strong>{est.total.toLocaleString()} team nudges</strong> ({est.deals.toLocaleString()} deal-level,{" "}
+              {est.team.toLocaleString()} team/pod) — Teams or email with owners, SDR coverage, and managers on the thread.
             </p>
           </div>
           <button type="button" className="home-hub-mass-modal-x" aria-label="Close" onClick={onClose}>
@@ -6427,7 +6501,7 @@ function HubMassRemindersModal({ onClose }) {
 
         <div className="home-hub-mass-modal-foot">
           <button type="button" className="home-hub-mass-modal-primary" onClick={queueNudges}>
-            Queue nudges
+            Queue {est.total.toLocaleString()} team nudges
           </button>
           <span className="home-hub-mass-modal-foot-hint">Esc to close · selections reset next open</span>
         </div>
@@ -6436,22 +6510,55 @@ function HubMassRemindersModal({ onClose }) {
   );
 }
 
-function HubWatchSidebar({ items, hover, onGo, onDismiss, onHover, onLaneFocus, onOpenMassReminders }) {
+function HubMassManageCta({ onClick, nudgeEstimate, watchCount, compact }) {
+  const est = nudgeEstimate || { total: 0, deals: 0, team: 0 };
+  const total = est.total || 0;
+  const watchN = watchCount || 0;
+  const sub =
+    watchN > 0
+      ? `${watchN} here · ${total.toLocaleString()} for team`
+      : `${total.toLocaleString()} ready for team`;
+
+  return (
+    <button
+      type="button"
+      className={
+        "home-hub-mass-remind-btn"
+        + (compact ? " home-hub-mass-remind-btn--compact" : " home-hub-mass-remind-btn--hero")
+      }
+      onClick={onClick}
+      data-tour="hub-mass-remind"
+      aria-label={`Mass manage — ${total.toLocaleString()} team nudges ready. ${watchN > 0 ? watchN + " watch cards to clear one by one first." : ""}`}
+      title={
+        watchN > 0
+          ? "Work Watch out cards first, then queue team nudges in bulk"
+          : "Queue automated Teams or email nudges for the field"
+      }
+    >
+      <span className="home-hub-mass-remind-count" aria-hidden="true">
+        {total > 99 ? "99+" : total}
+      </span>
+      <span className="home-hub-mass-remind-copy">
+        <span className="home-hub-mass-remind-title">Mass manage</span>
+        <span className="home-hub-mass-remind-sub">{sub}</span>
+      </span>
+    </button>
+  );
+}
+
+function HubWatchSidebar({ items, hover, onGo, onDismiss, onHover, onLaneFocus, onOpenMassReminders, nudgeEstimate }) {
   return (
     <aside className="home-hub-sidebar" aria-label="Areas to watch" data-tour="hub-watch-rail">
       <div className="home-hub-sidebar-head">
         <h2 className="home-hub-sidebar-title">Watch out</h2>
-        {typeof onOpenMassReminders === "function" && (
-          <button
-            type="button"
-            className="home-hub-mass-remind-btn"
-            onClick={onOpenMassReminders}
-            data-tour="hub-mass-remind"
-          >
-            Mass manage
-          </button>
-        )}
       </div>
+      {typeof onOpenMassReminders === "function" && (
+        <HubMassManageCta
+          onClick={onOpenMassReminders}
+          nudgeEstimate={nudgeEstimate}
+          watchCount={items.length}
+        />
+      )}
       {items.length > 0 ? (
         <ul className="home-hub-sidebar-list">
           {items.map((item) => (
@@ -6493,23 +6600,31 @@ function HubWatchSidebar({ items, hover, onGo, onDismiss, onHover, onLaneFocus, 
           ))}
         </ul>
       ) : (
-        <p className="home-hub-sidebar-empty">No watch flags right now — use Mass manage to queue team nudges.</p>
+        <p className="home-hub-sidebar-empty">
+          No watch flags — open Mass manage to queue team nudges in bulk.
+        </p>
+      )}
+      {items.length > 0 && (
+        <p className="home-hub-sidebar-hint">Act on each card one-by-one · Mass manage queues the rest for the team.</p>
       )}
     </aside>
   );
 }
 
-function HubWatchMobile({ items, hover, onGo, onDismiss, onHover, onLaneFocus, onOpenMassReminders }) {
+function HubWatchMobile({ items, hover, onGo, onDismiss, onHover, onLaneFocus, onOpenMassReminders, nudgeEstimate }) {
   return (
     <div className="home-hub-watch-mobile" aria-label="Areas to watch">
       <div className="home-hub-watch-mobile-head">
         <span className="home-hub-watch-mobile-label">Watch out</span>
-        {typeof onOpenMassReminders === "function" && (
-          <button type="button" className="home-hub-mass-remind-btn home-hub-mass-remind-btn--compact" onClick={onOpenMassReminders}>
-            Mass manage
-          </button>
-        )}
       </div>
+      {typeof onOpenMassReminders === "function" && (
+        <HubMassManageCta
+          compact
+          onClick={onOpenMassReminders}
+          nudgeEstimate={nudgeEstimate}
+          watchCount={items.length}
+        />
+      )}
       {items.length > 0 &&
         items.map((item) => (
           <div
@@ -6683,16 +6798,15 @@ function HubNucleusFunnelCta({ onOpenFunnelSheet, compact }) {
 
 function HubCenterNucleus({
   ringNodes,
-  hover,
   laneHighlight,
   onOpenFunnelSheet,
   periodMeta,
   period,
   onPeriodChange,
-  snap,
 }) {
   const laneCount = ringNodes?.length ?? ORBIT_LANES;
-  const focusId = hover || laneHighlight || null;
+  /** Keyboard / explicit highlight only — hover keeps ring cards lit without swapping the hub center. */
+  const focusId = laneHighlight || null;
   const focusNode = focusId ? ringNodes?.find((n) => n.id === focusId) : null;
   const focusLabel = focusNode ? LANE_LABELS[focusNode.id] : null;
   const timeframePill = (periodMeta && periodMeta.span) || "";
@@ -6761,18 +6875,21 @@ function HubCenterNucleus({
           </>
         ) : (
           <>
-            <p className="home-hub-nucleus-title home-hub-nucleus-title-spine">Revenue funnel</p>
+            <p className="home-hub-nucleus-title home-hub-nucleus-title-spine">Orbit Arc</p>
             <div className="home-hub-nucleus-arc-stack" data-tour="timeframe-arc">
-              <HubNucleusFunnelCta onOpenFunnelSheet={onOpenFunnelSheet} compact />
+              <div data-tour="hub-orbit">
+                <HubNucleusFunnelCta onOpenFunnelSheet={onOpenFunnelSheet} compact />
+              </div>
               {arcTimeframe}
             </div>
-            <p className="home-hub-nucleus-hint">{laneCount} lanes clockwise · ring · Orbit Arc</p>
+            <p className="home-hub-nucleus-hint">{laneCount} lanes clockwise · Orbit Arc</p>
           </>
         )}
       </div>
     </div>
   );
 }
+
 
 function HomeHubPage() {
   const { setRoute, setAlerts, scope, leaveHubToRoute, closeHubOverlay, hubOpen, openPopout } = window.useApp();
@@ -6835,6 +6952,7 @@ function HomeHubPage() {
     () => watchCallouts.filter((w) => !watchDone.has(w.intentId)),
     [watchCallouts, watchDone]
   );
+  const massNudgeEstimate = useMemo(() => estimateHubMassNudgeCount(snap), [snap]);
   const hotLaneId = visibleWatch[0]?.intentId || watchCallouts[0]?.intentId || null;
   const orbitFocusId = laneHighlight || (!selectedLane && hover ? hover : null);
 
@@ -6919,11 +7037,8 @@ function HomeHubPage() {
     clearOrbitFocus();
   };
 
-  const onHoverMove = (node, x, y) => {
-    if (selectedLane) return;
-    setHoverPopover({ node, x, y });
-  };
-  const onHoverEnd = () => setHoverPopover(null);
+  const onHoverMove = () => {};
+  const onHoverEnd = () => {};
 
   const onMetricClick = (node, metricId) => {
     closeMetrics();
@@ -7052,6 +7167,7 @@ function HomeHubPage() {
             onHover={setHover}
             onLaneFocus={setLaneHighlight}
             onOpenMassReminders={() => setHubMassRemindersOpen(true)}
+            nudgeEstimate={massNudgeEstimate}
           />
           <HubWatchMobile
             items={visibleWatch}
@@ -7061,18 +7177,11 @@ function HomeHubPage() {
             onHover={setHover}
             onLaneFocus={setLaneHighlight}
             onOpenMassReminders={() => setHubMassRemindersOpen(true)}
+            nudgeEstimate={massNudgeEstimate}
           />
         </>
       )}
 
-      {!selectedLane && hoverPopover && snap && (
-        <HubHoverPopover
-          node={hoverPopover.node}
-          snap={snap}
-          x={hoverPopover.x}
-          y={hoverPopover.y}
-        />
-      )}
 
       {selectedLane && (
         <div className="home-hub-backdrop" onClick={closeMetrics} aria-hidden="true" />
@@ -7097,11 +7206,16 @@ function HomeHubPage() {
           onOpenLane={openLaneFromFunnel}
           onMetricClick={onFunnelMetricClick}
           highlightLaneId={laneHighlight || selectedLane?.id || null}
+          period={period}
+          onPeriodChange={onPeriodChange}
         />
       )}
 
       {hubMassRemindersOpen && (
-        <HubMassRemindersModal onClose={() => setHubMassRemindersOpen(false)} />
+        <HubMassRemindersModal
+          onClose={() => setHubMassRemindersOpen(false)}
+          nudgeEstimate={massNudgeEstimate}
+        />
       )}
 
       <div className="home-hub-stage">
@@ -7131,7 +7245,6 @@ function HomeHubPage() {
           <div className="home-hub-orbit-ring" aria-hidden="true" />
           <HubCenterNucleus
             ringNodes={ringNodes}
-            hover={hover}
             laneHighlight={laneHighlight}
             onOpenFunnelSheet={() => {
               setHubMassRemindersOpen(false);
@@ -7140,7 +7253,6 @@ function HomeHubPage() {
             periodMeta={periodMeta}
             period={period}
             onPeriodChange={onPeriodChange}
-            snap={snap}
           />
 
           {ringNodes.map((node, orbitIdx) => {
@@ -18684,24 +18796,16 @@ const GUIDED_TOUR_STEPS_RAW = [
   },
   {
     id: "hub-orbit",
-    title: "Intent wheel",
-    body: "Each card is a stage of the revenue engine. Hover for a quick read; click a card to open lane metrics.",
+    title: "Orbit Arc",
+    body: "Open Orbit Arc for every lane on one screen. Period, Length, and Pace live in the sheet header (and on the hub center)—changes update every row in real time.",
     targetSelector: '[data-tour="hub-orbit"]',
-    ensureView: "hub",
-    placement: "bottom",
-  },
-  {
-    id: "hub-node",
-    title: "A hub lane",
-    body: "Lanes summarize health for that part of the funnel. Open one when you want the drill-down metrics panel—then step through KPIs tied to that slice of the business.",
-    targetSelector: '[data-tour="hub-orbit-node"]',
     ensureView: "hub",
     placement: "bottom",
   },
   {
     id: "timeframe",
     title: "Timeframe",
-    body: "Set Period, Length, and Pace in the center arc—this choice ripples through every lane and the pulse rail.",
+    body: "Set Period (Prior, Current, Next, Plus 2), Length (Week through Year), and Pace (Prior window or Forward plan) on the hub or in Orbit Arc—metrics refresh immediately.",
     targetSelector: '[data-tour="timeframe-arc"]',
     ensureView: "hub",
     placement: "bottom",
@@ -19093,8 +19197,8 @@ const TOURS = {
   home: [
     { target: ".home-hub-orbit", title: "Intent wheel",
       what: "Clockwise from top: Marketing → SDR activity → pipeline gen → deals → forecast → closed won → coaching → capacity → alerts → renewals.",
-      how: "The center stacks Orbit Arc with inline timeframe controls (Period, Length, Pace). Watch flags sit on the right; pulse summarizes the active window on the left.",
-      click: "Click any card to jump straight to that workspace, or open Orbit Arc from the center for all lanes at once." },
+      how: "The center is Orbit Arc plus timeframe controls (Period, Length, Pace). The same selectors appear in the Orbit Arc sheet header and update lane metrics live. Watch flags sit on the right; pulse summarizes the active window on the left.",
+      click: "Open Orbit Arc to scan all lanes and adjust timeframe in the header, or use Watch out and the pulse rail to jump into a lane." },
     { target: ".app-bottom-left-dock", title: "Bottom-left launchers",
       what: "One row on the bottom-left: ▶ INTRO · ◎ funnel · ⌘ LAUNCH · ✦ ASK · ! ALERTS · ? GUIDE — same on every screen.",
       how: "These follow you everywhere — no hunting through menus. ALERTS shows a badge when items need attention.",

@@ -5,7 +5,7 @@
 const { useState, useEffect, useCallback, useRef } = React;
 
 const LAUNCH_INTRO_KEY = "rcr_launch_intro_seen";
-const LAUNCH_INTRO_VERSION = "14";
+const LAUNCH_INTRO_VERSION = "15";
 
 /** Keynote-style drill shells — one distinct treatment per drill (not a shared blue modal). */
 const LAUNCH_DRILL_PRESENTATION = {
@@ -105,8 +105,8 @@ const LAUNCH_SCENES = [
   {
     id: "problem",
     eyebrow: "The challenge",
-    headline: "Revenue teams don't lack data.",
-    sub: "They lack a single surface where insight becomes action — before the quarter slips away.",
+    headline: "Dashboards report.",
+    sub: "Revenue teams need a command center where pacing, risk, and pull live on one ring — before the quarter slips.",
     duration: 5500,
     glow: "purple",
   },
@@ -114,15 +114,15 @@ const LAUNCH_SCENES = [
     id: "reveal",
     eyebrow: "Introducing",
     headline: "Orbit",
-    sub: "A trading-floor-grade command center for pipeline, forecast, people, and customer motion.",
+    sub: "Mission control for revenue operations.",
     duration: 5000,
     glow: "blue",
   },
   {
     id: "hub",
-    eyebrow: "Revenue funnel",
+    eyebrow: "Orbit Arc",
     headline: "Ten lanes. One orbit.",
-    sub: "Marketing through renewals on a single ring — live period pulse in the center, watch flags on the right.",
+    sub: "Marketing through renewals on a single ring — Period / Length / Pace in the center, pulse on the left, watch list on the right.",
     duration: 6200,
     glow: "blue",
     vignette: "hub",
@@ -138,9 +138,9 @@ const LAUNCH_SCENES = [
   },
   {
     id: "pulse",
-    eyebrow: "Team Pulse",
-    headline: "Know what to do in the first five minutes.",
-    sub: "Ranked priorities, health context, and one-click drill-down — scoped to your role.",
+    eyebrow: "Pulse",
+    headline: "Critical first — then the rest.",
+    sub: "Ranked actions with signed pacing context and one-click drill-down — scoped to your role.",
     duration: 6000,
     glow: "blue",
     vignette: "pulse",
@@ -192,9 +192,9 @@ const LAUNCH_SCENES = [
   },
   {
     id: "close",
-    eyebrow: "The art of the possible",
-    headline: "Your revenue operating system is ready.",
-    sub: "Tap the ring for the funnel · all launchers on the bottom-left — INTRO through GUIDE.",
+    eyebrow: "Ready",
+    headline: "Run the quarter like a mission.",
+    sub: "Enter orbit from the center arc · launchers on the bottom-left — INTRO through GUIDE.",
     duration: 12000,
     glow: "blue",
     final: true,
@@ -1369,15 +1369,28 @@ function LaunchIntro({ onComplete, onFinished, forceShow }) {
       <div key={scene.id} className="launch-scene active launch-scene-enter">
         {scene.id === "open" && (
           <>
-            {window.OrbitLogo
-              ? <window.OrbitLogo className="launch-logo-mark launch-scene-copy" size={72} />
-              : <div className="launch-logo-mark launch-scene-copy" />}
-            <h1 className="launch-title-hero launch-scene-copy">Orbit</h1>
-            <p className="launch-sub launch-sub-spaced launch-scene-copy">Revenue intelligence, reimagined.</p>
+            {window.OrbitMark
+              ? <window.OrbitMark className="launch-logo-mark launch-scene-copy orbit-mark-glow" size={88} />
+              : window.OrbitLogo
+                ? <window.OrbitLogo className="launch-logo-mark launch-scene-copy" size={72} />
+                : <div className="launch-logo-mark launch-scene-copy" />}
+            <h1 className="launch-title-hero launch-scene-copy orbit-grad-text">Orbit</h1>
+            <p className="launch-sub launch-sub-spaced launch-scene-copy">One ring around every dollar.</p>
           </>
         )}
 
-        {scene.id !== "open" && (
+        {scene.id === "reveal" && (
+          <>
+            {window.OrbitMark && (
+              <window.OrbitMark className="launch-logo-mark launch-scene-copy orbit-mark-glow" size={64} />
+            )}
+            {scene.eyebrow && <div className="launch-eyebrow launch-scene-copy">{scene.eyebrow}</div>}
+            <h2 className="launch-headline launch-scene-copy orbit-grad-text">{scene.headline}</h2>
+            <p className="launch-sub launch-scene-copy">{scene.sub}</p>
+          </>
+        )}
+
+        {scene.id !== "open" && scene.id !== "reveal" && (
           <>
             {scene.eyebrow && <div className="launch-eyebrow launch-scene-copy">{scene.eyebrow}</div>}
             <h2 className="launch-headline launch-scene-copy">{scene.headline}</h2>
@@ -1401,7 +1414,7 @@ function LaunchIntro({ onComplete, onFinished, forceShow }) {
         )}
 
         {scene.final && (
-          <p className="launch-final-line launch-scene-copy">See what your team can do when every signal has a next step.</p>
+          <p className="launch-final-line launch-scene-copy">Every opportunity gets a play. Enter orbit →</p>
         )}
       </div>
 

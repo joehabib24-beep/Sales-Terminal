@@ -32,6 +32,14 @@
   --app-dock-reserve: calc(var(--app-dock-bottom-offset) + var(--app-dock-h) + var(--app-dock-safe));
 
   --b1:#a78bfa; --b2:#7dd3fc; --b3:#5eead4; --b4:#ffb547; --b5:#fb923c; --b6:#f0abfc;
+
+  /* Orbit brand signature — marks, hero accents, 1–2px UI highlights only */
+  --orbit-stop-1:#7dd3fc;
+  --orbit-stop-2:#a78bfa;
+  --orbit-stop-3:#e879f9;
+  --orbit-gradient:linear-gradient(135deg, var(--orbit-stop-1) 0%, var(--orbit-stop-2) 52%, var(--orbit-stop-3) 100%);
+  --font-display:"Inter", system-ui, -apple-system, sans-serif;
+
   --ring-over:#7DFF9E;
   --chart-track:var(--hair-2);
   --chart-label:var(--dim);

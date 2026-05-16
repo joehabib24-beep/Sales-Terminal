@@ -7,3 +7,11 @@
   height: auto;
   max-width: 100%;
 }
+
+.orbit-lockup-mono {
+  flex-shrink: 0;
+}
+
+.home-hub-lockup {
+  margin-bottom: 2px;
+}

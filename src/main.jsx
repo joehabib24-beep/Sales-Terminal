@@ -10,6 +10,7 @@ import "./revops/additions.css";
 import "./revops/product-extras.css";
 import "./revops/integrations.css";
 import "./revops/scoring-config.css";
+import "./revops/orbit-brand.css";
 import "./revops/orbit-logo.css";
 import "./revops/orbit-logo.jsx";
 import "./revops/launch-intro.css";

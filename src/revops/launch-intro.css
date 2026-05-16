@@ -16,7 +16,7 @@
   position: fixed;
   inset: 0;
   z-index: 99999;
-  background: #000;
+  background: var(--bg, #04080f);
   color: #f5f5f7;
   font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   overflow: hidden;
@@ -1466,8 +1466,8 @@
   transition: background 1.2s ease;
 }
 
-.launch-glow.g-blue { background: #7dd3fc; top: 10%; left: 20%; }
-.launch-glow.g-purple { background: #a78bfa; bottom: 10%; right: 15%; opacity: 0.18; }
+.launch-glow.g-blue { background: var(--orbit-stop-1, #7dd3fc); top: 10%; left: 20%; }
+.launch-glow.g-purple { background: var(--orbit-stop-2, #a78bfa); bottom: 10%; right: 15%; opacity: 0.18; }
 
 /* Final scene */
 .launch-final-line {

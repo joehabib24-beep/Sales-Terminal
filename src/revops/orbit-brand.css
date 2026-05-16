@@ -1,0 +1,16 @@
+/* Orbit brand utilities — see .orbit-brand-kit/orbit-brand/BRAND.md */
+
+.orbit-grad-text {
+  background: var(--orbit-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.orbit-accent-hair {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--blue) 28%, transparent);
+}
+
+.orbit-mark-glow {
+  filter: drop-shadow(0 0 20px color-mix(in srgb, var(--orbit-stop-1) 35%, transparent));
+}

@@ -1,0 +1,5 @@
+
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-label="Orbit">
+  <ellipse cx="32" cy="32" rx="22" ry="9" stroke="currentColor" stroke-width="3.5"></ellipse>
+  <circle cx="48" cy="24" r="6" fill="currentColor"></circle>
+</svg>

@@ -38,8 +38,8 @@ const TOURS = {
   home: [
     { target: ".home-hub-orbit", title: "Intent wheel",
       what: "Clockwise from top: Marketing → SDR activity → pipeline gen → deals → forecast → closed won → coaching → capacity → alerts → renewals.",
-      how: "The center stacks Orbit Arc with inline timeframe controls (Period, Length, Pace). Watch flags sit on the right; pulse summarizes the active window on the left.",
-      click: "Click any card to jump straight to that workspace, or open Orbit Arc from the center for all lanes at once." },
+      how: "The center is Orbit Arc plus timeframe controls (Period, Length, Pace). The same selectors appear in the Orbit Arc sheet header and update lane metrics live. Watch flags sit on the right; pulse summarizes the active window on the left.",
+      click: "Open Orbit Arc to scan all lanes and adjust timeframe in the header, or use Watch out and the pulse rail to jump into a lane." },
     { target: ".app-bottom-left-dock", title: "Bottom-left launchers",
       what: "One row on the bottom-left: ▶ INTRO · ◎ funnel · ⌘ LAUNCH · ✦ ASK · ! ALERTS · ? GUIDE — same on every screen.",
       how: "These follow you everywhere — no hunting through menus. ALERTS shows a badge when items need attention.",
