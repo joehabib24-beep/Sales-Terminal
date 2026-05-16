@@ -134,10 +134,15 @@ body[data-ui="phosphor"] .chip.on {
   background: rgba(57, 255, 20, 0.08);
 }
 
-body[data-ui="phosphor"] .help-fab {
-  background: linear-gradient(135deg, #0a1a0c, #051008);
-  border-color: rgba(57, 255, 20, 0.45);
+body[data-ui="phosphor"] .app-bottom-left-dock .launcher-fab,
+body[data-ui="phosphor"] .app-bottom-left-dock .intro-fab,
+body[data-ui="phosphor"] .app-bottom-left-dock .help-fab,
+body[data-ui="phosphor"] .app-bottom-left-dock .home-hub-orbit-btn,
+body[data-ui="phosphor"] .app-bottom-right-dock .launcher-fab {
+  background: linear-gradient(180deg, #0c1810 0%, #050a08 100%);
+  border-color: rgba(57, 255, 20, 0.38);
   color: var(--accent);
+  box-shadow: 0 2px 14px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(57, 255, 20, 0.12);
 }
 
 /* Trading floor = default terminal.css palette (data-ui="trading") */

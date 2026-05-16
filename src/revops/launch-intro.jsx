@@ -5,7 +5,7 @@
 const { useState, useEffect, useCallback, useRef } = React;
 
 const LAUNCH_INTRO_KEY = "rcr_launch_intro_seen";
-const LAUNCH_INTRO_VERSION = "13";
+const LAUNCH_INTRO_VERSION = "14";
 
 /** Keynote-style drill shells — one distinct treatment per drill (not a shared blue modal). */
 const LAUNCH_DRILL_PRESENTATION = {
@@ -55,6 +55,7 @@ const LAUNCH_DRILL_SCRIPTS = {
     { metricId: "lane-deal", drillId: "hub-lane-deal", variant: "spotlight" },
   ],
   launchers: [
+    { metricId: "pill-go", drillId: "launcher-go", variant: "morph" },
     { metricId: "alerts-pill", drillId: "launcher-alerts", variant: "morph" },
   ],
   pulse: [
@@ -129,8 +130,8 @@ const LAUNCH_SCENES = [
   {
     id: "launchers",
     eyebrow: "Always within reach",
-    headline: "Corner launchers, not buried menus.",
-    sub: "Bottom corners — replay & funnel left, GO · ASK · alerts & help right.",
+    headline: "One launcher row, not buried menus.",
+    sub: "Bottom-left row — INTRO · funnel · ⌘ LAUNCH (Launchpad) · ASK · ALERTS · GUIDE — always within reach.",
     duration: 6500,
     glow: "purple",
     vignette: "launchers",
@@ -193,7 +194,7 @@ const LAUNCH_SCENES = [
     id: "close",
     eyebrow: "The art of the possible",
     headline: "Your revenue operating system is ready.",
-    sub: "Tap the ring for the funnel · INTRO anytime bottom-left · GO / ASK / ALERTS / GUIDE bottom-right.",
+    sub: "Tap the ring for the funnel · all launchers on the bottom-left — INTRO through GUIDE.",
     duration: 12000,
     glow: "blue",
     final: true,
@@ -285,12 +286,12 @@ const LAUNCH_DRILL_CONTENT = {
     ],
   },
   "launcher-go": {
-    title: "⌘ GO",
-    meta: "Bottom-right · command",
+    title: "⌘ LAUNCH",
+    meta: "Bottom-left · Launchpad",
     rows: [
-      ["Mode", "Quick actions"],
-      ["Recent", "Log call · Email · Note"],
-      ["AI", "Suggested next steps"],
+      ["Search", "Deals · accounts · reps"],
+      ["Jump", "Any workspace tab"],
+      ["Mass", "Manager check-in queue"],
     ],
   },
   "launcher-ask": {
@@ -1153,18 +1154,11 @@ function LaunchVignette({ type, modeIndex, openDrillId, activeMetricId, autoDril
   if (type === "launchers") {
     return (
       <LaunchVignetteShell type={type} {...shellProps}>
-        {mockBar("CORNER LAUNCHERS")}
-        <div className="launch-mock-body launch-dock-shell">
+        {mockBar("BOTTOM-LEFT LAUNCHERS")}
+        <div className="launch-mock-body launch-dock-shell launch-dock-unified">
           <div className="launch-dock-funnel-flash" aria-hidden="true" />
-          <div className="launch-dock-bridge" aria-hidden="true">
-            <span className="launch-dock-bridge-arm launch-dock-bridge-arm-l" />
-            <span className="launch-dock-bridge-hub">
-              <span className="launch-dock-bridge-icon">◎</span>
-            </span>
-            <span className="launch-dock-bridge-arm launch-dock-bridge-arm-r" />
-          </div>
-          <div className="launch-dock-zone launch-dock-left launch-dock-zone-in">
-            <span className="launch-dock-zone-label">Left</span>
+          <div className="launch-dock-zone launch-dock-unified-row launch-dock-zone-in">
+            <span className="launch-dock-zone-label">Bottom-left</span>
             <div className="launch-dock-row">
               <div className="launch-dock-item">
                 <LaunchDrillMetric drillId="launcher-intro" metricId="pill-intro" className="launch-dock-pill intro launch-dock-pop" activeMetricId={activeMetricId} onOpen={onMetric} label="Intro launcher">
@@ -1178,16 +1172,11 @@ function LaunchVignette({ type, modeIndex, openDrillId, activeMetricId, autoDril
                 </LaunchDrillMetric>
                 <span className="launch-dock-hint">Funnel</span>
               </div>
-            </div>
-          </div>
-          <div className="launch-dock-zone launch-dock-right launch-dock-zone-in">
-            <span className="launch-dock-zone-label">Right</span>
-            <div className="launch-dock-row">
               <div className="launch-dock-item">
-                <LaunchDrillMetric drillId="launcher-go" metricId="pill-go" className="launch-dock-pill go launch-dock-pop" activeMetricId={activeMetricId} onOpen={onMetric} label="Go launcher">
-                  ⌘ GO
+                <LaunchDrillMetric drillId="launcher-go" metricId="pill-go" className="launch-dock-pill go launch-dock-pop" activeMetricId={activeMetricId} onOpen={onMetric} label="Launchpad launcher">
+                  ⌘ LAUNCH
                 </LaunchDrillMetric>
-                <span className="launch-dock-hint">Go</span>
+                <span className="launch-dock-hint">Launchpad</span>
               </div>
               <div className="launch-dock-item">
                 <LaunchDrillMetric drillId="launcher-ask" metricId="pill-ask" className="launch-dock-pill ask launch-dock-pop" activeMetricId={activeMetricId} onOpen={onMetric} label="Ask launcher">
@@ -1245,7 +1234,7 @@ function LaunchVignette({ type, modeIndex, openDrillId, activeMetricId, autoDril
 }
 
 
-function LaunchIntro({ onComplete, forceShow }) {
+function LaunchIntro({ onComplete, onFinished, forceShow }) {
   const [visible, setVisible] = useState(forceShow || shouldShowLaunchIntro());
   const [index, setIndex] = useState(0);
   const [exiting, setExiting] = useState(false);
@@ -1262,15 +1251,13 @@ function LaunchIntro({ onComplete, forceShow }) {
 
   const finish = useCallback(() => {
     markLaunchIntroSeen();
+    if (onComplete) onComplete();
     setExiting(true);
-    setTimeout(() => {
+    window.setTimeout(() => {
       setVisible(false);
-      if (onComplete) onComplete();
-      try {
-        window.dispatchEvent(new CustomEvent("rcr-launch-complete"));
-      } catch (e) {}
-    }, 1000);
-  }, [onComplete]);
+      if (onFinished) onFinished();
+    }, 1100);
+  }, [onComplete, onFinished]);
 
   const prepareSceneAdvance = useCallback(() => {
     drillRef.current.clearTimers();
@@ -1482,6 +1469,7 @@ function playLaunchIntro() {
 }
 
 function LaunchIntroHost() {
+  const { openHubOverlay } = window.useApp();
   const [session, setSession] = useState(null);
 
   useEffect(() => {
@@ -1501,7 +1489,18 @@ function LaunchIntroHost() {
     <LaunchIntro
       key={"launch-" + session.id}
       forceShow
-      onComplete={() => setSession(null)}
+      onComplete={() => {
+        try {
+          if (window.setHomeStartPreference) window.setHomeStartPreference("home");
+        } catch (e) {}
+        try {
+          openHubOverlay();
+        } catch (e) {}
+        try {
+          window.dispatchEvent(new CustomEvent("rcr-launch-complete"));
+        } catch (e) {}
+      }}
+      onFinished={() => setSession(null)}
     />
   );
 }

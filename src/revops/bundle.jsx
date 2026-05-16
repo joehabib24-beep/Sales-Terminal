@@ -48,6 +48,7 @@ const TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
   "featLargerText": false,
   "featReducedMotion": false,
   "featMorningBriefing": false,
+  "featTelescope": true,
   "featHighContrastHelp": true,
   "featProblemPulse": true,
   "featExplainDrillHints": true,
@@ -1230,7 +1231,9 @@ function TeamPulse() {
     const commits = window.RD.DEALS.filter(d => d.forecast === "Commit" && !d.stage.startsWith("Closed"));
     const commitAmt = commits.reduce((s, d) => s + d.amount, 0);
     const atRisk = window.RD.DEALS.filter(d => window.isStalledDeal && window.isStalledDeal(d)).length;
-    const priorities = buildTeamPriorities(scope);
+    const priorities = buildTeamPriorities(scope).filter((p) => {
+      try { return localStorage.getItem("rcr_pulse_done_" + p.kind + "_" + p.id) !== "1"; } catch (e) { return true; }
+    });
     const health = buildTeamHealthLine(pz, cfg);
     const critAlerts = (window.RD.ALERTS || []).filter(a => a.sev === "CRIT").length;
     return { pz, closing, commitAmt, atRisk, cold: pz.coldReps || 0, priorities, health, critAlerts };
@@ -1281,19 +1284,35 @@ function TeamPulse() {
             <div className="team-priority-list">
               <div className="team-priority-h">Do these first</div>
               {pulse.priorities.map((p, i) => (
-                <button
-                  key={p.kind + "-" + p.id + "-" + i}
-                  type="button"
-                  className={"team-priority-row tone-" + p.tone}
-                  onClick={() => priorityClick(p, openPopout, setRoute)}
-                >
-                  <span className="team-pri">{p.pri}</span>
-                  <span className="team-priority-body">
-                    <span className="team-priority-title">{p.title}</span>
-                    <span className="team-priority-insight">{p.insight}</span>
-                  </span>
-                  <span className="team-priority-action">{p.action} →</span>
-                </button>
+                <div key={p.kind + "-" + p.id + "-" + i} className={"team-priority-row tone-" + p.tone}>
+                  <button
+                    type="button"
+                    className="team-priority-main"
+                    onClick={() => priorityClick(p, openPopout, setRoute)}
+                  >
+                    <span className="team-pri">{p.pri}</span>
+                    <span className="team-priority-body">
+                      <span className="team-priority-title">{p.title}</span>
+                      <span className="team-priority-insight">{p.insight}</span>
+                    </span>
+                  </button>
+                  <div className="team-priority-actions">
+                    <button type="button" className="team-priority-act primary" onClick={() => priorityClick(p, openPopout, setRoute)}>
+                      Act
+                    </button>
+                    <button
+                      type="button"
+                      className="team-priority-act"
+                      onClick={() => {
+                        try { localStorage.setItem("rcr_pulse_done_" + p.kind + "_" + p.id, "1"); } catch (e) {}
+                        setTick((t) => t + 1);
+                      }}
+                      title="Dismiss for now"
+                    >
+                      Done
+                    </button>
+                  </div>
+                </div>
               ))}
             </div>
           )}
@@ -2230,7 +2249,7 @@ const ROLE_VIEWS = [
     id: "cro",
     label: "CRO / Exec",
     short: "Exec",
-    routes: ["home", "dash", "forecast", "warroom", "snapshot", "tmachine", "renewreview", "renewals"],
+    routes: ["home", "dash", "forecast", "warroom", "snapshot", "tmachine", "renewreview", "renewals", "territory"],
     hint: "Company roll-ups — all teams",
     requiresPersona: false,
     scopeMode: "all",
@@ -2634,7 +2653,7 @@ const ONBOARDING_STEPS = [
   { id: "role", label: "Pick your role view (top bar)", doneKey: "rcr_onboard_role" },
   { id: "display", label: "Try a display mode (Paper for board decks)", doneKey: "rcr_onboard_display" },
   { id: "alerts", label: "Open alerts and drill into one item", doneKey: "rcr_onboard_alerts" },
-  { id: "search", label: "Search a deal with ⌘K", doneKey: "rcr_onboard_search" },
+  { id: "search", label: "Open Launchpad with ⌘K", doneKey: "rcr_onboard_search" },
 ];
 
 
@@ -2750,8 +2769,24 @@ function OnboardingChecklist() {
   );
 }
 
+function massManagePaletteRow(setMassManage) {
+  return {
+    kind: "ACT",
+    label: "Mass Manage — red flags & rep check-ins",
+    hint: "Launchpad · manager queue",
+    action: () => setMassManage(true),
+  };
+}
+
+/** Mass Manage stays discoverable when the query looks manager / check-in related (not only when search is empty). */
+function wantsMassManagePaletteRow(term) {
+  if (!term) return true;
+  if (term.length > 48) return false;
+  return /mass|manag|check|huddle|1\s*:\s*1|red\s*flag|launch\s*pad|^lp$/i.test(term);
+}
+
 function buildPaletteItems(ctx) {
-  const { setRoute, openPopout, setAlerts, setAI, tweaks } = ctx;
+  const { setRoute, openPopout, setAlerts, setAI, tweaks, setMassManage } = ctx;
   const term = (ctx.q || "").toLowerCase().trim();
   const out = [];
 
@@ -2806,9 +2841,18 @@ function buildPaletteItems(ctx) {
     }));
   }
 
-  return term
+  const mmLabel = "Mass Manage — red flags & rep check-ins";
+  let result = term
     ? out.filter(it => it.label.toLowerCase().includes(term) || (it.hint && it.hint.toLowerCase().includes(term))).slice(0, 80)
-    : out.slice(0, 24);
+    : out.slice(0, 28);
+
+  if (typeof setMassManage === "function" && wantsMassManagePaletteRow(term)) {
+    const mm = massManagePaletteRow(setMassManage);
+    if (!result.some((it) => it.label === mmLabel)) {
+      result = [mm, ...result].slice(0, term ? 80 : 28);
+    }
+  }
+  return result;
 }
 
 function alertSuggestedAction(a, openPopout, setRoute, setAlerts) {
@@ -3010,7 +3054,7 @@ function TopBar() {
   const activeGroup = TABS.find(t => t.id === route)?.group;
 
   return (
-    <div className="bar">
+    <div className="bar" data-tour="top-bar">
       {GROUPS.map(g => {
         const tabs = TABS.filter(t => {
           if (t.group !== g.id) return false;
@@ -3119,7 +3163,7 @@ function Tape({ label = "PIPE TAPE" }) {
 
 // Command palette -----------------------------------------------------------
 function CommandPalette() {
-  const { palette, setPalette, setRoute, openPopout, setAlerts, setAI, tweaks } = useApp();
+  const { palette, setPalette, setRoute, openPopout, setAlerts, setAI, tweaks, setMassManage } = useApp();
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(0);
   const inputRef = useRef(null);
@@ -3134,11 +3178,11 @@ function CommandPalette() {
   const items = useMemo(() => {
     if (window.buildPaletteItems) {
       return window.buildPaletteItems({
-        q, setRoute, openPopout, setAlerts, setAI, tweaks,
+        q, setRoute, openPopout, setAlerts, setAI, tweaks, setMassManage,
       });
     }
     return [];
-  }, [q, tweaks.featAskClaude, setRoute, openPopout, setAlerts, setAI]);
+  }, [q, tweaks.featAskClaude, setRoute, openPopout, setAlerts, setAI, setMassManage]);
 
   if (!palette) return null;
 
@@ -3154,12 +3198,32 @@ function CommandPalette() {
   return (
     <div className="modal-back" onMouseDown={() => setPalette(false)}>
       <div className="palette" onMouseDown={e => e.stopPropagation()}>
+        <div className="palette-launchpad-strip" role="region" aria-label="Launchpad shortcuts">
+          <div className="palette-launchpad-strip-top">
+            <span className="palette-launchpad-kicker">Launchpad</span>
+            <span className="palette-launchpad-meta">⌘K · / · ⌘⇧M</span>
+          </div>
+          {typeof setMassManage === "function" && (
+            <div className="palette-launchpad-actions">
+              <button
+                type="button"
+                className="palette-launchpad-btn"
+                onClick={() => {
+                  setMassManage(true);
+                  setPalette(false);
+                }}
+              >
+                Mass manage
+              </button>
+            </div>
+          )}
+        </div>
         <div className="palette-bar">
           <span className="palette-prefix">⌘</span>
           <input ref={inputRef} value={q}
                  onChange={e => { setQ(e.target.value); setSel(0); }}
                  onKeyDown={onKey}
-                 placeholder="Search deals, accounts, reps, views, actions…"/>
+                 placeholder="Search deals, accounts, reps, views…"/>
           <span className="palette-hint">{items.length} match</span>
         </div>
         <div className="palette-list">
@@ -3399,6 +3463,7 @@ function AppProvider({ children }) {
     return "dash";
   });
   const [palette, setPalette] = useState(false);
+  const [massManage, setMassManage] = useState(false);
   const [alerts, setAlerts] = useState(false);
   const [ai, setAI] = useState(false);
   const [aiContext, setAIContext] = useState(null);
@@ -3451,6 +3516,18 @@ function AppProvider({ children }) {
       window.syncHubUrl(true, null, window.readHubPeriod?.() || null);
     }
   }, [route]);
+
+  /** After the cinematic intro (Enter Orbit / skip), open the hub overlay so users land in Orbit, not a bare dashboard. */
+  useEffect(() => {
+    const onLaunchComplete = () => {
+      openHubOverlay();
+      try {
+        if (window.setHomeStartPreference) window.setHomeStartPreference("home");
+      } catch (e) {}
+    };
+    window.addEventListener("rcr-launch-complete", onLaunchComplete);
+    return () => window.removeEventListener("rcr-launch-complete", onLaunchComplete);
+  }, [openHubOverlay]);
 
   const closeHubOverlay = useCallback(() => {
     if (!hubOpen) return;
@@ -3551,12 +3628,19 @@ function AppProvider({ children }) {
 
       // ⌘K palette / ⌘J ai always available
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPalette(p => !p); return; }
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "m") {
+        e.preventDefault();
+        setPalette(false);
+        setMassManage(true);
+        return;
+      }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "j") {
         if (tweaks.featAskClaude !== false) { e.preventDefault(); setAI(p => !p); }
         return;
       }
       if (e.key === "Escape") {
         if (popout) { closePopout(); return; }
+        if (massManage) { setMassManage(false); return; }
         if (hubOpen) { closeHubOverlay(); return; }
         setPalette(false); setAlerts(false); setAI(false); return;
       }
@@ -3586,13 +3670,14 @@ function AppProvider({ children }) {
     };
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
-  }, [popout, tweaks.featAskClaude, hubOpen, closeHubOverlay, openHubOverlay, setRoute]);
+  }, [popout, massManage, tweaks.featAskClaude, hubOpen, closeHubOverlay, openHubOverlay, setRoute, setMassManage, setPalette]);
 
   const ctx = {
     route, setRoute,
     hubOpen, hubExiting, hubBackdropRoute,
     openHubOverlay, closeHubOverlay, leaveHubToRoute,
     palette, setPalette,
+    massManage, setMassManage,
     alerts, setAlerts,
     ai, setAI, aiContext, setAIContext,
     popout, openPopout, closePopout,
@@ -3612,6 +3697,218 @@ Object.assign(window, {
 });
 
 
+/* ── mass-manage.jsx ── */
+/* =========================================================================
+   MASS MANAGE — manager / RevOps checklist for red flags & rep check-ins
+   ========================================================================= */
+
+
+const MASS_MANAGE_STORAGE_KEY = "rcr_mass_manage_selected";
+
+function loadSelectedSet() {
+  try {
+    const raw = sessionStorage.getItem(MASS_MANAGE_STORAGE_KEY);
+    if (!raw) return new Set();
+    const arr = JSON.parse(raw);
+    return new Set(Array.isArray(arr) ? arr : []);
+  } catch (e) {
+    return new Set();
+  }
+}
+
+function saveSelectedSet(set) {
+  try {
+    sessionStorage.setItem(MASS_MANAGE_STORAGE_KEY, JSON.stringify([...set]));
+  } catch (e) {}
+}
+
+function alertOwnerHint(a) {
+  if (a.targetType === "rep" && a.targetId && window.RD?.findRep) {
+    const r = window.RD.findRep(a.targetId);
+    return r ? `Rep owner: ${r.name} · ${r.pod}` : "Rep follow-up";
+  }
+  if (a.targetType === "deal" && a.targetId && window.RD?.findDeal) {
+    const d = window.RD.findDeal(a.targetId);
+    return d ? `Deal owner: ${d.owner}` : "Deal review";
+  }
+  if (a.targetType === "renewal") return "CS / renewals manager";
+  if (a.targetType === "campaign") return "Demand gen lead";
+  return "Manager review";
+}
+
+function buildRows() {
+  const rows = [];
+  const seenRep = new Set();
+  const alerts = (window.RD?.ALERTS || []).filter((a) => a.sev === "CRIT" || a.sev === "WARN");
+  alerts.forEach((a) => {
+    rows.push({
+      id: "alert:" + a.id,
+      kind: "alert",
+      alert: a,
+      title: `${a.sev} · ${a.type}`,
+      subtitle: a.text,
+      hint: alertOwnerHint(a),
+    });
+    if (a.targetType === "rep" && a.targetId) seenRep.add(a.targetId);
+  });
+
+  const reps = window.RD?.visibleReps ? window.RD.visibleReps() : window.RD?.REPS || [];
+  reps
+    .filter((r) => r.ramped && r.attainmentQ < 0.55 && !seenRep.has(r.id))
+    .slice(0, 12)
+    .forEach((r) => {
+      rows.push({
+        id: "repcold:" + r.id,
+        kind: "rep",
+        rep: r,
+        title: "Cold trajectory · " + r.name,
+        subtitle: `Att ${Math.round(r.attainmentQ * 100)}% · coverage ${r.pipelineCoverage}× · ${r.lastWonDays}d since won`,
+        hint: `Pod ${r.pod} · queue 1:1`,
+      });
+    });
+
+  return rows;
+}
+
+function MassManagePanel() {
+  const { massManage, setMassManage, openPopout, setRoute } = window.useApp();
+  const [tick, setTick] = useState(0);
+  const [selected, setSelected] = useState(() => loadSelectedSet());
+
+  useEffect(() => {
+    if (!massManage) return undefined;
+    const bump = () => setTick((t) => t + 1);
+    window.addEventListener("rcr-scoring-change", bump);
+    window.addEventListener("rcr-alerts-refresh", bump);
+    return () => {
+      window.removeEventListener("rcr-scoring-change", bump);
+      window.removeEventListener("rcr-alerts-refresh", bump);
+    };
+  }, [massManage]);
+
+  const rows = useMemo(() => buildRows(), [tick, massManage]);
+
+  const toggle = useCallback((id) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      saveSelectedSet(next);
+      return next;
+    });
+  }, []);
+
+  const selectAll = useCallback(() => {
+    const next = new Set(rows.map((r) => r.id));
+    saveSelectedSet(next);
+    setSelected(next);
+  }, [rows]);
+
+  const clearSel = useCallback(() => {
+    saveSelectedSet(new Set());
+    setSelected(new Set());
+  }, []);
+
+  const openRow = useCallback(
+    (row) => {
+      if (row.kind === "alert") {
+        const a = row.alert;
+        if (a.targetType === "deal") openPopout({ kind: "deal", id: a.targetId });
+        else if (a.targetType === "renewal") openPopout({ kind: "renewal", id: a.targetId });
+        else if (a.targetType === "rep") openPopout({ kind: "rep", id: a.targetId });
+        else if (a.targetType === "campaign") openPopout({ kind: "campaign", id: a.targetId });
+        else if (a.type === "DEAL") openPopout({ kind: "problem", zone: "stalled" });
+        else setRoute("dash");
+      } else if (row.kind === "rep") {
+        openPopout({ kind: "rep", id: row.rep.id });
+      }
+    },
+    [openPopout, setRoute],
+  );
+
+  const logQueue = useCallback(() => {
+    const n = [...selected].filter((id) => rows.some((r) => r.id === id)).length;
+    window.dispatchEvent(
+      new CustomEvent("rcr-toast", {
+        detail: {
+          text:
+            n === 0
+              ? "Select items to include in your check-in queue."
+              : `Check-in queue (${n}) — copy sent to clipboard (demo).`,
+        },
+      }),
+    );
+    if (n > 0) {
+      const lines = rows
+        .filter((r) => selected.has(r.id))
+        .map((r) => `[ ] ${r.title} — ${r.subtitle}`);
+      try {
+        navigator.clipboard.writeText(["Manager check-in queue", ...lines, ""].join("\n"));
+      } catch (e) {}
+    }
+  }, [rows, selected]);
+
+  if (!massManage) return null;
+
+  return (
+    <div className="modal-back" onMouseDown={() => setMassManage(false)}>
+      <div className="mass-manage-panel" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-label="Mass Manage">
+        <div className="mass-manage-h">
+          <div>
+            <span className="mass-manage-eyebrow">Launchpad</span>
+            <span className="mass-manage-title">Mass Manage</span>
+            <span className="mass-manage-sub">Red flags & rep check-ins — tick what to cover in 1:1s or team huddles.</span>
+          </div>
+          <button type="button" className="mass-manage-x" onClick={() => setMassManage(false)}>
+            ESC ✕
+          </button>
+        </div>
+        <div className="mass-manage-toolbar">
+          <button type="button" className="mass-manage-btn" onClick={selectAll}>
+            Select all
+          </button>
+          <button type="button" className="mass-manage-btn mass-manage-btn-dim" onClick={clearSel}>
+            Clear checks
+          </button>
+          <span className="mass-manage-count">
+            {selected.size} queued
+          </span>
+        </div>
+        <div className="mass-manage-body">
+          {rows.length === 0 ? (
+            <div className="mass-manage-empty">No critical or warning items right now. Nice.</div>
+          ) : (
+            rows.map((row) => (
+              <div key={row.id} className={"mass-manage-row" + (selected.has(row.id) ? " is-on" : "")}>
+                <label className="mass-manage-check">
+                  <input type="checkbox" checked={selected.has(row.id)} onChange={() => toggle(row.id)} />
+                </label>
+                <div className="mass-manage-row-main">
+                  <div className="mass-manage-row-title">{row.title}</div>
+                  <div className="mass-manage-row-sub">{row.subtitle}</div>
+                  <div className="mass-manage-row-hint">{row.hint}</div>
+                </div>
+                <button type="button" className="mass-manage-open" onClick={() => openRow(row)}>
+                  Open
+                </button>
+              </div>
+            ))
+          )}
+        </div>
+        <div className="mass-manage-foot">
+          <button type="button" className="mass-manage-primary" onClick={logQueue}>
+            Build check-in list
+          </button>
+          <span className="mass-manage-foot-hint">Selections persist for this session.</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+Object.assign(window, { MassManagePanel });
+
+
 /* ── home-hub.jsx ── */
 /* =========================================================================
    HOME HUB — circular intent orbit (10 lanes + center hub)
@@ -3621,38 +3918,155 @@ Object.assign(window, {
 const HUB_STORAGE_KEY = "rcr_home_start";
 const HUB_LAST_LANE_KEY = "rcr_hub_last_lane";
 const HUB_PERIOD_KEY = "rcr_hub_period";
+/** Demo calendar anchor — Q2 2026 (Apr–Jun) */
+const HUB_ANCHOR_YEAR = 2026;
 
 const HUB_PERIOD_WHEN = [
+  { id: "prior", label: "Prior" },
   { id: "current", label: "Current" },
-  { id: "last", label: "Last" },
-  { id: "future", label: "Future" },
+  { id: "next", label: "Next" },
+  { id: "ahead2", label: "+2" },
 ];
 
 const HUB_PERIOD_GRAIN = [
   { id: "week", label: "Week" },
   { id: "month", label: "Month" },
   { id: "quarter", label: "Quarter" },
+  { id: "year", label: "Year" },
 ];
+
+/** Pace lens: what we compare execution against (replaces explicit calendar year picker). */
+const HUB_PERIOD_COMPARE = [
+  { id: "prior", label: "Prior window" },
+  { id: "forward", label: "Forward plan" },
+];
+
+const HUB_PERIOD_YEARS = [2025, 2026, 2027];
 const HUB_GRR_TARGET = 0.92;
 const HUB_NRR_TARGET = 1.05;
 const HUB_WATCH_MAX = 6;
+const HUB_WATCH_DONE_KEY = "rcr_hub_watch_done";
+const HUB_METRICS_HINT_KEY = "rcr_hub_metrics_hint_seen";
+const HUB_ORBIT_ARC_TITLE_ID = "home-hub-orbit-arc-title";
+
+/** Orbit “Mass manage” — reminder triggers for Teams / email nudges (demo UI; payload ready for automation). */
+const HUB_MASS_REMINDER_TRIGGERS = [
+  {
+    id: "forecast_miss",
+    cat: "Forecast",
+    label: "Missed forecast commit",
+    desc: "Rep or team has not submitted a period forecast vs the leadership snapshot window.",
+  },
+  {
+    id: "close_date_past_due",
+    cat: "Deals",
+    label: "Past-due close dates",
+    desc: "Open pipeline with close date in the past and no Closed Won / Lost outcome.",
+  },
+  {
+    id: "quarter_slip_risk",
+    cat: "Deals",
+    label: "At risk of slipping the quarter",
+    desc: "Velocity, stage age, or coverage signals suggest the deal will not land before period end.",
+  },
+  {
+    id: "activity_no_progress",
+    cat: "Deals",
+    label: "Activity without forward motion",
+    desc: "Recent calls or emails logged but stage, MEDDPICC, or next step has not moved in several days.",
+  },
+  {
+    id: "no_next_meeting",
+    cat: "Deals",
+    label: "No upcoming meeting on open opps",
+    desc: "Qualified+ deals with ACV above threshold and no future meeting in the next two weeks.",
+  },
+  {
+    id: "meddpicc_gaps",
+    cat: "Deals",
+    label: "Enterprise deals missing key MEDDPP fields",
+    desc: "Champion, economic buyer, or decision process not confirmed late in stage.",
+  },
+  {
+    id: "icp_engagement_drop",
+    cat: "Accounts",
+    label: "ICP‑1 engagement cooling",
+    desc: "Strategic / ICP‑1 accounts with meeting volume or product usage trending down vs prior period.",
+  },
+  {
+    id: "tier_a_at_risk",
+    cat: "Accounts",
+    label: "Tier‑A health deterioration",
+    desc: "Key accounts with declining health score, NPS, or sponsor churn risk.",
+  },
+  {
+    id: "renewal_no_plan",
+    cat: "Renewals",
+    label: "Renewal window without a plan",
+    desc: "Contracts renewing in 90 days missing renewal plan, exec sponsor, or forecast category.",
+  },
+  {
+    id: "pipeline_coverage_gap",
+    cat: "Coverage",
+    label: "Team below pipeline coverage target",
+    desc: "Rolling coverage vs quota or forecast gap for the active segment or pod.",
+  },
+  {
+    id: "inbound_sla_miss",
+    cat: "Inbound",
+    label: "Inbound SLA breaches",
+    desc: "SQLs or high-intent leads not contacted inside the agreed response window.",
+  },
+  {
+    id: "competitive_signal_unactioned",
+    cat: "Intelligence",
+    label: "Competitive mentions without a plan",
+    desc: "Gong/email competitor spikes with no battlecard or deal-room follow-up logged.",
+  },
+];
+
+const HUB_MASS_TRIGGER_IDS = HUB_MASS_REMINDER_TRIGGERS.map((t) => t.id);
+
+function loadHubWatchDone() {
+  try {
+    const raw = localStorage.getItem(HUB_WATCH_DONE_KEY);
+    return raw ? new Set(JSON.parse(raw)) : new Set();
+  } catch (e) {
+    return new Set();
+  }
+}
+
+function saveHubWatchDone(set) {
+  try { localStorage.setItem(HUB_WATCH_DONE_KEY, JSON.stringify([...set])); } catch (e) {}
+}
 /** Fixed rails — keep in sync with home-hub.css (--hub-left-rail-w / --hub-right-rail-w) */
-const HUB_LEFT_RAIL = 252;
+const HUB_LEFT_RAIL = 284;
 const HUB_RIGHT_RAIL = 220;
 /** Min gap between orbit card AABB and rail edge (px) */
 const HUB_ORBIT_SIDE_GUTTER = 24;
 const ORBIT_LANES = 10;
 /** Degrees between lanes; first lane at 12 o'clock */
 const ORBIT_STEP = 360 / ORBIT_LANES;
-const HUB_CARD_W = 260;
-const HUB_CARD_H = 212;
-/** Min edge gap between orbit cards (px) — includes shadow / hover scale slack */
-const HUB_ORBIT_GAP = 12;
+/** Default card box — tuned with orbit AABB + hover scale slack; height fits wrapped action + Open row */
+const HUB_CARD_W = 268;
+const HUB_CARD_H = 432;
+/** Min edge gap between orbit card AABBs (px); orbitCardsClear uses hover-inflated boxes — keep real gap on top of slack */
+const HUB_ORBIT_GAP = 30;
+/** Matches `.home-hub-card:hover` / `:focus-visible` transform — clearance uses inflated AABB */
+const HUB_CARD_HOVER_SCALE = 1.045;
 /** Fixed footer + safe area — keep in sync with .home-hub-footer-corner */
 const HUB_FOOTER_RESERVE = 200;
 /** Stage top inset — period lives in left rail, not fixed top-center */
 const HUB_TOP_CHROME = 44;
 const HUB_BOTTOM_CHROME = HUB_FOOTER_RESERVE;
+
+/** Effective card size for collision (hover scale grows footprint from center) */
+function hubCardClearanceDims(cardW, cardH) {
+  return {
+    w: cardW * HUB_CARD_HOVER_SCALE,
+    h: cardH * HUB_CARD_HOVER_SCALE,
+  };
+}
 
 /** Axis-aligned card bounds at each lane angle (origin-centered) */
 function orbitCardRects(rx, ry, cardW, cardH, angles) {
@@ -3671,7 +4085,8 @@ function orbitRectsOverlap(a, b, gap) {
 }
 
 function orbitCardsClear(rx, ry, cardW, cardH, gap, angles) {
-  const rects = orbitCardRects(rx, ry, cardW, cardH, angles);
+  const { w: cw, h: ch } = hubCardClearanceDims(cardW, cardH);
+  const rects = orbitCardRects(rx, ry, cw, ch, angles);
   for (let i = 0; i < ORBIT_LANES; i++) {
     for (let j = i + 1; j < ORBIT_LANES; j++) {
       if (orbitRectsOverlap(rects[i], rects[j], gap)) return false;
@@ -3680,34 +4095,91 @@ function orbitCardsClear(rx, ry, cardW, cardH, gap, angles) {
   return true;
 }
 
+function readAppDockReservePx() {
+  if (typeof window === "undefined" || typeof document === "undefined") return 0;
+  const raw = getComputedStyle(document.documentElement).getPropertyValue("--app-dock-reserve").trim();
+  const n = parseFloat(raw);
+  if (Number.isFinite(n) && n > 0) return n;
+  return 90;
+}
+
+/** Parse first px length from a CSS value (custom props may be min(...)) */
+function parseCssPxLen(val, fallback) {
+  const s = String(val || "").trim();
+  const px = s.match(/([\d.]+)\s*px/i);
+  if (px) return parseFloat(px[1]);
+  return fallback;
+}
+
+/** Live rail widths from `.home-hub` so metrics-open / narrow breakpoints match CSS */
+function readHubRailWidthsPx() {
+  if (typeof document === "undefined") return { left: HUB_LEFT_RAIL, right: HUB_RIGHT_RAIL };
+  const el = document.querySelector(".home-hub");
+  if (!el) return { left: HUB_LEFT_RAIL, right: HUB_RIGHT_RAIL };
+  const cs = getComputedStyle(el);
+  const left = parseCssPxLen(cs.getPropertyValue("--hub-left-rail-w"), HUB_LEFT_RAIL);
+  let right = parseCssPxLen(cs.getPropertyValue("--hub-right-rail-w"), NaN);
+  if (!Number.isFinite(right) || right < 0) {
+    right = el.classList.contains("metrics-open")
+      ? Math.min(360, typeof window !== "undefined" ? window.innerWidth * 0.94 : 360)
+      : HUB_RIGHT_RAIL;
+  }
+  return {
+    left: Number.isFinite(left) && left >= 0 ? left : HUB_LEFT_RAIL,
+    right,
+  };
+}
+
 /** Max ellipse radii — room for clearance without chord-model overshoot */
 function orbitViewportCaps(cardW, cardH) {
   const vw = typeof window !== "undefined" ? window.innerWidth : 1200;
   const vh = typeof window !== "undefined" ? window.innerHeight : 800;
-  const centerW = vw - HUB_LEFT_RAIL - HUB_RIGHT_RAIL;
+  const dockReserve = readAppDockReservePx();
+  const { left: railL, right: railR } = readHubRailWidthsPx();
+  const centerW = vw - railL - railR;
   const shiftPad = Math.abs(ORBIT_CX_SHIFT) + HUB_ORBIT_SIDE_GUTTER;
-  const fromVw = Math.floor((centerW - cardW - shiftPad * 2) / 2);
-  const fromVh = Math.floor((vh - HUB_TOP_CHROME - HUB_BOTTOM_CHROME - cardH) / 2);
-  const maxCenterSpan = Math.max(0, centerW - cardW - HUB_ORBIT_SIDE_GUTTER * 2);
+  const { w: clearW, h: clearH } = hubCardClearanceDims(cardW, cardH);
+  const fromVw = Math.floor((centerW - clearW - shiftPad * 2) / 2);
+  /* Half card slack: full inflated height was double-counting vertical budget vs AABB centering */
+  const fromVh = Math.floor(
+    (vh - HUB_TOP_CHROME - HUB_BOTTOM_CHROME - dockReserve - clearH / 2) / 2,
+  ) + 10;
+  const maxCenterSpan = Math.max(0, centerW - clearW - HUB_ORBIT_SIDE_GUTTER * 2);
   return {
     maxRx: Math.max(220, Math.min(fromVw, Math.floor(maxCenterSpan / 2))),
-    maxRy: Math.max(200, fromVh),
+    maxRy: Math.max(208, fromVh),
     maxCenterW: maxCenterSpan,
   };
 }
 
-/** Smallest rx+ry within caps where all cards clear (AABB) */
+/** Prefer near-circular (|rx - ry| small), then larger circle, then smaller total span. */
+function clearingRadiiBetter(rx, ry, best) {
+  if (!best) return true;
+  const da = Math.abs(rx - ry);
+  const db = Math.abs(best.rx - best.ry);
+  if (da < db) return true;
+  if (da > db) return false;
+  const ca = rx === ry;
+  const cb = best.rx === best.ry;
+  if (ca && cb) return rx > best.rx;
+  if (ca && !cb) return true;
+  if (!ca && cb) return false;
+  return rx + ry < best.rx + best.ry;
+}
+
+/** Smallest clearing pair within caps where all cards clear (AABB) */
+const ORBIT_RX_SEARCH_LO = 176;
+const ORBIT_RY_SEARCH_LO = 158;
+
 function findMinClearingRadii(cardW, cardH, gap, angles, maxRx, maxRy) {
   let best = null;
-  const minRx = Math.min(260, maxRx);
-  const minRy = Math.min(220, maxRy);
-  if (minRx < 200 || minRy < 180) return null;
-  for (let rx = minRx; rx <= maxRx; rx += 2) {
-    for (let ry = minRy; ry <= maxRy; ry += 2) {
+  const rx0 = ORBIT_RX_SEARCH_LO;
+  const ry0 = ORBIT_RY_SEARCH_LO;
+  if (maxRx < ORBIT_RX_SEARCH_LO || maxRy < ORBIT_RY_SEARCH_LO) return null;
+  for (let rx = rx0; rx <= maxRx; rx += 2) {
+    for (let ry = ry0; ry <= maxRy; ry += 2) {
       if (!orbitCardsClear(rx, ry, cardW, cardH, gap, angles)) continue;
-      const score = rx + ry * 1.12;
-      const bestScore = best ? best.rx + best.ry * 1.12 : Infinity;
-      if (!best || score < bestScore) best = { rx, ry };
+      if (clearingRadiiBetter(rx, ry, best)) best = { rx, ry };
     }
   }
   return best;
@@ -3715,20 +4187,94 @@ function findMinClearingRadii(cardW, cardH, gap, angles, maxRx, maxRy) {
 
 /** Fit orbit inside viewport — scale cards down only when full size cannot clear */
 function resolveOrbitFit(cardW, cardH, gap, angles, caps) {
-  const fullSize = findMinClearingRadii(cardW, cardH, gap, angles, caps.maxRx, caps.maxRy);
+  const tryRadii = (w, h, g) => findMinClearingRadii(w, h, g, angles, caps.maxRx, caps.maxRy);
+
+  const fullSize = tryRadii(cardW, cardH, gap);
   if (fullSize) {
     return { rx: fullSize.rx, ry: fullSize.ry, cardW, cardH };
   }
 
   let w = cardW;
   let h = cardH;
-  for (let attempt = 0; attempt < 14; attempt++) {
-    w = Math.max(200, Math.round(w * 0.94));
-    h = Math.max(168, Math.round(h * 0.94));
-    const fit = findMinClearingRadii(w, h, gap, angles, caps.maxRx, caps.maxRy);
+  for (let attempt = 0; attempt < 22; attempt++) {
+    w = Math.max(176, Math.round(w * 0.93));
+    h = Math.max(170, Math.round(h * 0.93));
+    const fit = tryRadii(w, h, gap);
     if (fit) return { rx: fit.rx, ry: fit.ry, cardW: w, cardH: h };
   }
-  return { rx: caps.maxRx, ry: caps.maxRy, cardW: w, cardH: h };
+
+  for (let g = gap - 2; g >= 4; g -= 2) {
+    const fit = tryRadii(w, h, g);
+    if (fit) return { rx: fit.rx, ry: fit.ry, cardW: w, cardH: h };
+  }
+
+  for (let attempt = 0; attempt < 18; attempt++) {
+    w = Math.max(168, Math.round(w * 0.94));
+    h = Math.max(162, Math.round(h * 0.94));
+    const fit = tryRadii(w, h, 4);
+    if (fit) return { rx: fit.rx, ry: fit.ry, cardW: w, cardH: h };
+  }
+
+  for (let attempt = 0; attempt < 40; attempt++) {
+    w = Math.max(152, Math.round(w * 0.92));
+    h = Math.max(150, Math.round(h * 0.92));
+    for (let g = 8; g >= 2; g -= 2) {
+      const fit = tryRadii(w, h, g);
+      if (fit) return { rx: fit.rx, ry: fit.ry, cardW: w, cardH: h };
+    }
+  }
+
+  // Widen radii search to caps (still require AABB clearance — never return uncapped max blindly)
+  const relaxCaps = {
+    ...caps,
+    maxRx: Math.max(caps.maxRx, Math.floor(caps.maxRx * 1.08)),
+    maxRy: Math.max(caps.maxRy, Math.floor(caps.maxRy * 1.08)),
+  };
+  const relaxedTry = (ww, hh, g) =>
+    findMinClearingRadii(ww, hh, g, angles, relaxCaps.maxRx, relaxCaps.maxRy);
+  for (let attempt = 0; attempt < 24; attempt++) {
+    const fit = relaxedTry(w, h, 2);
+    if (fit) return { rx: fit.rx, ry: fit.ry, cardW: w, cardH: h };
+    w = Math.max(140, Math.round(w * 0.91));
+    h = Math.max(138, Math.round(h * 0.91));
+  }
+
+  const last = relaxedTry(w, h, 2);
+  if (last) return { rx: last.rx, ry: last.ry, cardW: w, cardH: h };
+
+  // Guaranteed: tiny cards at max searched radii with minimal gap (10 lanes on a decagon always have a finite separating scale)
+  const tinyW = 140;
+  const tinyH = 132;
+  const tinyFit = findMinClearingRadii(tinyW, tinyH, 2, angles, relaxCaps.maxRx, relaxCaps.maxRy)
+    || findMinClearingRadii(tinyW, tinyH, 0, angles, relaxCaps.maxRx, relaxCaps.maxRy);
+  if (tinyFit) return { rx: tinyFit.rx, ry: tinyFit.ry, cardW: tinyW, cardH: tinyH };
+
+  const capRx = relaxCaps.maxRx + 60;
+  const capRy = relaxCaps.maxRy + 60;
+  for (let rx = 72; rx <= capRx; rx += 4) {
+    for (let ry = 72; ry <= capRy; ry += 4) {
+      if (orbitCardsClear(rx, ry, tinyW, tinyH, 0, angles)) {
+        return { rx, ry, cardW: tinyW, cardH: tinyH };
+      }
+    }
+  }
+  return { rx: Math.min(160, capRx), ry: Math.min(160, capRy), cardW: 120, cardH: 124 };
+}
+
+/** If the viewport has slack, grow all ring cards uniformly (same w/h for every lane). */
+function tryGrowOrbitFit(fit, gap, angles) {
+  let cur = fit;
+  for (let i = 0; i < 28; i++) {
+    const nh = cur.cardH + 8;
+    const nw = cur.cardW + 4;
+    const caps = orbitViewportCaps(nw, nh);
+    const next = resolveOrbitFit(nw, nh, gap, angles, caps);
+    if (next.cardH < cur.cardH || next.cardW < cur.cardW) break;
+    if (next.cardH < nh - 10) break;
+    if (next.cardH <= cur.cardH && next.cardW <= cur.cardW) break;
+    cur = next;
+  }
+  return cur;
 }
 
 /**
@@ -3741,9 +4287,10 @@ function computeOrbitLayout() {
   const cardH = HUB_CARD_H;
   const gap = HUB_ORBIT_GAP;
   const caps = orbitViewportCaps(cardW, cardH);
-  const fit = resolveOrbitFit(cardW, cardH, gap, angles, caps);
+  const fit = tryGrowOrbitFit(resolveOrbitFit(cardW, cardH, gap, angles, caps), gap, angles);
+  const capsPost = orbitViewportCaps(fit.cardW, fit.cardH);
   const orbitSpanW = fit.rx * 2 + fit.cardW;
-  const boxW = Math.min(orbitSpanW + boxPad, (caps.maxCenterW || orbitSpanW) + boxPad);
+  const boxW = Math.min(orbitSpanW + boxPad, (capsPost.maxCenterW || orbitSpanW) + boxPad);
   const boxH = fit.ry * 2 + fit.cardH + boxPad;
 
   return {
@@ -3777,6 +4324,29 @@ const FUNNEL_RING = {
   admin: -1,
 };
 
+/**
+ * Clockwise spectrum on the orbit (12 o'clock →), anchored on Arc / hub cyan (#7dd3fc).
+ * Cards, Arc sheet, popovers, and lane metrics use this so colors match ring order.
+ */
+const ORBIT_RING_ACCENTS = [
+  "#a78bfa", // 0 Marketing
+  "#c084fc", // 1 SDR activity
+  "#e879f9", // 2 Pipeline gen
+  "#818cf8", // 3 Deals
+  "#7dd3fc", // 4 Forecast — Arc sky
+  "#38bdf8", // 5 Closed won
+  "#22d3ee", // 6 Coaching
+  "#14b8a6", // 7 Capacity
+  "#fb923c", // 8 Alerts
+  "#ec4899", // 9 Renewals
+];
+
+function orbitRingAccent(ring) {
+  const r = Number(ring);
+  if (!Number.isFinite(r) || r < 0 || r >= ORBIT_RING_ACCENTS.length) return "#7dd3fc";
+  return ORBIT_RING_ACCENTS[r];
+}
+
 const LANE_LABELS = {
   demand: "Marketing",
   activity: "SDR activity",
@@ -3802,10 +4372,9 @@ function polarXY(cx, cy, rx, ry, deg) {
   return { x: cx + rx * Math.cos(a), y: cy + ry * Math.sin(a) };
 }
 
-/** Shift orbit within the box — slight nudge right to balance left rail */
-const ORBIT_CX_SHIFT = 16;
-/** Nudge orbit up so bottom lanes clear the fixed footer */
-const ORBIT_CY_SHIFT = -20;
+/** Orbit center = geometric center of stage canvas (rails handled by outer padding) */
+const ORBIT_CX_SHIFT = 0;
+const ORBIT_CY_SHIFT = 0;
 
 function orbitCenter(boxW, boxH) {
   return {
@@ -4075,84 +4644,152 @@ function hubLaneHealth(intentId, snap) {
   }
 }
 
-function buildHubStoryline(snap) {
-  if (!snap?.pulse) return null;
-  const p = snap.pulse;
-  const periodTag = snap.period?.span || p.periodLabel;
-  const chunks = [periodTag];
-  if (p.isFuture) {
-    chunks.push(`${p.fmt(p.commitAmt)} commit pipeline · ${p.openCount} open opps`);
-  } else if (p.isPast) {
-    chunks.push(`${p.fmt(p.closedWon)} closed · ${p.pctBooked}% of ${p.periodLabel} target`);
-  } else {
-    chunks.push(`Day ${p.daysIn} · ${p.quarterLabel}`);
-    chunks.push(`${p.fmt(p.closedWon)} won (${p.pctBooked}% of target)`);
-  }
-  if (snap.renewAtRisk >= 1) {
-    chunks.push(`${snap.renewAtRisk} renewal${snap.renewAtRisk !== 1 ? "s" : ""} need attention`);
-  } else if (snap.crit >= 1) {
-    chunks.push(`${snap.crit} critical alert${snap.crit !== 1 ? "s" : ""}`);
-  } else if (snap.stalled >= 4) {
-    chunks.push(`${snap.stalled} stalled deals`);
-  }
-  return chunks.join(" · ");
+function defaultHubPeriod() {
+  return { when: "current", grain: "quarter", year: HUB_ANCHOR_YEAR, compare: "prior" };
 }
 
-function defaultHubPeriod() {
-  return { when: "current", grain: "quarter" };
+function migrateHubWhenId(w) {
+  if (w === "last") return "prior";
+  if (w === "future") return "next";
+  return w;
+}
+
+function normalizeHubPeriod(raw) {
+  const whenRaw = migrateHubWhenId(raw?.when);
+  const when = HUB_PERIOD_WHEN.some((x) => x.id === whenRaw) ? whenRaw : "current";
+  const grain = HUB_PERIOD_GRAIN.some((g) => g.id === raw?.grain) ? raw.grain : "quarter";
+  const compare = raw?.compare === "forward" ? "forward" : "prior";
+  return { when, grain, year: HUB_ANCHOR_YEAR, compare };
+}
+
+function parseHubPeriodParam(param) {
+  if (!param || !param.includes("-")) return null;
+  const parts = param.split("-");
+  if (parts.length >= 4) {
+    const compare = parts[parts.length - 1] === "forward" ? "forward" : "prior";
+    const year = parseInt(parts[parts.length - 2], 10);
+    const grain = parts[parts.length - 3];
+    const when = migrateHubWhenId(parts.slice(0, parts.length - 3).join("-"));
+    if (
+      HUB_PERIOD_YEARS.includes(year) &&
+      HUB_PERIOD_WHEN.some((w) => w.id === when) &&
+      HUB_PERIOD_GRAIN.some((g) => g.id === grain)
+    ) {
+      return normalizeHubPeriod({ when, grain, year, compare });
+    }
+  }
+  if (parts.length >= 3) {
+    const year = parseInt(parts[parts.length - 1], 10);
+    const grain = parts[parts.length - 2];
+    const when = migrateHubWhenId(parts.slice(0, parts.length - 2).join("-"));
+    if (
+      HUB_PERIOD_YEARS.includes(year) &&
+      HUB_PERIOD_WHEN.some((w) => w.id === when) &&
+      HUB_PERIOD_GRAIN.some((g) => g.id === grain)
+    ) {
+      return normalizeHubPeriod({ when, grain, year, compare: "prior" });
+    }
+  }
+  if (parts.length >= 2) {
+    const [whenRaw, grain] = parts;
+    const when = migrateHubWhenId(whenRaw);
+    if (HUB_PERIOD_WHEN.some((w) => w.id === when) && HUB_PERIOD_GRAIN.some((g) => g.id === grain)) {
+      return normalizeHubPeriod({ when, grain, year: HUB_ANCHOR_YEAR, compare: "prior" });
+    }
+  }
+  return null;
+}
+
+function hubPeriodStorageKey(period) {
+  const p = normalizeHubPeriod(period);
+  return `${p.when}-${p.grain}-${p.year}-${p.compare}`;
 }
 
 function readHubPeriod() {
   try {
     const q = new URLSearchParams(window.location.search);
     const periodParam = q.get("period");
-    if (periodParam && periodParam.includes("-")) {
-      const [when, grain] = periodParam.split("-");
-      if (HUB_PERIOD_WHEN.some((w) => w.id === when) && HUB_PERIOD_GRAIN.some((g) => g.id === grain)) {
-        return { when, grain };
-      }
-    }
+    const fromUrl = periodParam ? parseHubPeriodParam(periodParam) : null;
+    if (fromUrl) return fromUrl;
     const when = q.get("when");
     const grain = q.get("grain");
-    if (when && grain) return { when, grain };
+    const year = parseInt(q.get("year"), 10);
+    if (when && grain) {
+      return normalizeHubPeriod({
+        when,
+        grain,
+        year: Number.isFinite(year) ? year : HUB_ANCHOR_YEAR,
+        compare: q.get("compare") === "forward" ? "forward" : "prior",
+      });
+    }
     const saved = localStorage.getItem(HUB_PERIOD_KEY);
     if (saved) {
       const p = JSON.parse(saved);
-      if (p.when && p.grain) return p;
+      if (p.when && p.grain) return normalizeHubPeriod(p);
     }
   } catch (e) {}
   return defaultHubPeriod();
 }
 
 function saveHubPeriod(period) {
-  try { localStorage.setItem(HUB_PERIOD_KEY, JSON.stringify(period)); } catch (e) {}
+  try { localStorage.setItem(HUB_PERIOD_KEY, JSON.stringify(normalizeHubPeriod(period))); } catch (e) {}
 }
 
 /** Human label + scale factors for synth period slicing */
 function hubPeriodMeta(period) {
-  const when = period?.when || "current";
-  const grain = period?.grain || "quarter";
-  const span =
-    when === "current"
-      ? `This ${grain}`
-      : when === "last"
-        ? `Last ${grain}`
-        : `Next ${grain}`;
-  const grainMult = grain === "week" ? 0.26 : grain === "month" ? 0.74 : 1;
-  const whenMult = when === "last" ? 0.88 : when === "future" ? 1.06 : 1;
-  const targetMult = grain === "quarter" ? 1 : grain === "month" ? 1 / 3 : 1 / 13;
+  const { when, grain, year, compare } = normalizeHubPeriod(period);
+  const grainWord =
+    grain === "week" ? "week" : grain === "month" ? "month" : grain === "year" ? "year" : "quarter";
+  const whenPhrase =
+    when === "prior"
+      ? `Prior ${grainWord}`
+      : when === "current"
+        ? `This ${grainWord}`
+        : when === "next"
+          ? `Next ${grainWord}`
+          : `${grainWord} +2`;
+  const compareLabel = compare === "forward" ? "Forward plan" : "Prior window";
+  const span = whenPhrase;
+  const grainMult =
+    grain === "week" ? 0.26 : grain === "month" ? 0.74 : grain === "year" ? 3.15 : 1;
+  const whenMult =
+    when === "prior" ? 0.88 : when === "next" ? 1.04 : when === "ahead2" ? 1.1 : 1;
+  const yearDelta = year - HUB_ANCHOR_YEAR;
+  const yearMult = yearDelta < 0 ? 0.9 : yearDelta > 0 ? 1.08 : 1;
+  const targetMult =
+    grain === "quarter" ? 1 : grain === "month" ? 1 / 3 : grain === "year" ? 4 : 1 / 13;
+  const compareMult = compare === "forward" ? 1.05 : 0.97;
+  const mult = grainMult * whenMult * yearMult * compareMult;
+  const calendarQ = when === "prior" ? 1 : when === "current" ? 2 : when === "next" ? 3 : 4;
+  const isPast = when === "prior";
+  const isFuture = when === "next" || when === "ahead2";
+  const isCurrent = when === "current";
+  const bookHint = isFuture
+    ? "forecast & playbook"
+    : isPast
+      ? "closed actuals"
+      : compare === "forward"
+        ? "live vs plan"
+        : "live book";
   return {
     when,
     grain,
+    year,
+    compare,
+    compareLabel,
     span,
-    shortLabel: span,
-    isFuture: when === "future",
-    isPast: when === "last",
-    isCurrent: when === "current",
-    mult: grainMult * whenMult,
+    shortLabel: whenPhrase,
+    calendarLabel: grain === "quarter" ? `Q${calendarQ} ${year}` : span,
+    isFuture,
+    isPast,
+    isCurrent,
+    mult,
     grainMult,
     whenMult,
+    yearMult,
     targetMult,
+    yearDelta,
+    bookHint,
   };
 }
 
@@ -4177,6 +4814,7 @@ function hubGongExpectedSteps(period, actWeekTotal) {
   let steps;
   if (meta.grain === "week") steps = Math.round(weekly * (meta.isFuture ? 1.15 : 0.9));
   else if (meta.grain === "month") steps = Math.round(weekly * 4.2 * (meta.isFuture ? 1.1 : 0.92));
+  else if (meta.grain === "year") steps = Math.round(weekly * 52 * (meta.isFuture ? 1.05 : 0.95));
   else steps = Math.round(weekly * 13 * (meta.isFuture ? 1.08 : 0.94));
   return {
     steps,
@@ -4203,9 +4841,12 @@ function syncHubUrl(open, laneId, period) {
       if (laneId) url.searchParams.set("lane", laneId);
       else url.searchParams.delete("lane");
       if (period) {
-        url.searchParams.set("period", `${period.when}-${period.grain}`);
+        const p = normalizeHubPeriod(period);
+        url.searchParams.set("period", hubPeriodStorageKey(p));
         url.searchParams.delete("when");
         url.searchParams.delete("grain");
+        url.searchParams.delete("year");
+        url.searchParams.delete("compare");
       }
     } else {
       url.searchParams.delete("hub");
@@ -4213,6 +4854,8 @@ function syncHubUrl(open, laneId, period) {
       url.searchParams.delete("period");
       url.searchParams.delete("when");
       url.searchParams.delete("grain");
+      url.searchParams.delete("year");
+      url.searchParams.delete("compare");
     }
     window.history.replaceState({}, "", url);
   } catch (e) {}
@@ -4240,6 +4883,79 @@ function hubRenewalQuarterBucket(offset) {
   return "Q1+1";
 }
 
+/** Quarter buckets for a timeframe (year shifts the book slice) */
+function hubRenewalBucketsForPeriod(meta) {
+  if (meta.grain !== "quarter") return null;
+  const yd = meta.yearDelta ?? 0;
+  if (meta.isPast) {
+    if (yd < 0) return ["PAST"];
+    if (yd > 0) return ["Q2"];
+    return ["PAST", "Q1+1"];
+  }
+  if (meta.isFuture) {
+    if (yd < 0) return ["Q2", "Q3"];
+    if (yd > 0) return ["Q4", "Q1+1"];
+    return ["Q3", "Q4"];
+  }
+  if (yd < 0) return ["PAST"];
+  if (yd > 0) return ["Q3", "Q4"];
+  return ["Q2"];
+}
+
+/** Offset window for week/month slices */
+function hubRenewalOffsetWindow(meta) {
+  const span = meta.grain === "week" ? 7 : meta.grain === "month" ? 30 : meta.grain === "year" ? 365 : 51;
+  let base = meta.isPast ? -span : meta.isFuture ? span : 0;
+  base += (meta.yearDelta ?? 0) * (meta.grain === "quarter" ? 90 : meta.grain === "month" ? 30 : 7);
+  return { min: base, max: base + span };
+}
+
+function hubFilterRenewals(RD, meta) {
+  const buckets = hubRenewalBucketsForPeriod(meta);
+  if (buckets) {
+    return RD.RENEWALS.filter((r) => buckets.includes(hubRenewalQuarterBucket(r.offset)));
+  }
+  const { min, max } = hubRenewalOffsetWindow(meta);
+  return RD.RENEWALS.filter((r) => r.offset >= min && r.offset <= max);
+}
+
+/** GRR/NRR + book counts for the active timeframe */
+function hubRenewalBookStats(RD, meta) {
+  const book = hubFilterRenewals(RD, meta);
+  const open = book.filter((r) => r.status !== "Closed");
+  const closed = book.filter((r) => r.status === "Closed");
+  const atRisk = open.filter((r) => r.churnSig > 65);
+  const bookArr = book.reduce((s, r) => s + r.arr, 0);
+  const openArr = open.reduce((s, r) => s + r.arr, 0);
+  const closedArr = closed.reduce((s, r) => s + r.arr, 0);
+  const renewPctArr = bookArr ? Math.round((closedArr / bookArr) * 100) : 0;
+  const renewPctCnt = book.length ? Math.round((closed.length / book.length) * 100) : 0;
+  const soonHorizon = meta.grain === "week" ? 14 : meta.grain === "month" ? 45 : meta.grain === "year" ? 180 : 90;
+  const renewSoon = open.filter((r) => r.offset >= 0 && r.offset <= soonHorizon).length;
+  const grrBase = 0.91 + (meta.isPast ? 0.02 : 0) - (meta.isFuture ? 0.015 : 0);
+  const riskDrag = (atRisk.length / Math.max(1, open.length || book.length)) * 0.05;
+  const grr = Math.max(0.82, Math.min(0.98, grrBase - riskDrag * meta.whenMult));
+  const nrrBase = 1.08 - (meta.isPast ? 0.03 : 0) + (meta.isFuture ? 0.02 : 0);
+  const nrr = Math.max(0.95, Math.min(1.15, nrrBase - riskDrag * 0.4));
+  return {
+    book,
+    open,
+    closed,
+    atRisk,
+    bookArr,
+    openArr,
+    closedArr,
+    renewPctArr,
+    renewPctCnt,
+    renewSoon,
+    grr,
+    nrr,
+    maxChurn: atRisk.length ? Math.max(...atRisk.map((r) => r.churnSig)) : 0,
+    arrAtRisk: atRisk.reduce((s, r) => s + r.arr, 0),
+    renewAtRisk: atRisk.length,
+  };
+}
+
 /** Q2 2026 calendar — aligned with BookingsPace / status bar */
 function computeHubQuarterPulse(RD, period) {
   const meta = hubPeriodMeta(period);
@@ -4250,7 +4966,7 @@ function computeHubQuarterPulse(RD, period) {
   const daysInQ = Math.max(1, Math.round((today - QSTART) / msDay));
   const daysLeftQ = Math.max(0, Math.round((QEND - today) / msDay));
   const totalDaysQ = daysInQ + daysLeftQ;
-  const grainDays = meta.grain === "week" ? 7 : meta.grain === "month" ? 30 : totalDaysQ;
+  const grainDays = meta.grain === "week" ? 7 : meta.grain === "month" ? 30 : meta.grain === "year" ? 365 : totalDaysQ;
   let daysIn = daysInQ;
   let daysLeft = daysLeftQ;
   let totalDays = totalDaysQ;
@@ -4276,6 +4992,11 @@ function computeHubQuarterPulse(RD, period) {
     daysLeft = Math.max(0, 30 - daysIn);
     totalDays = 30;
     pctThrough = Math.min(100, Math.round((daysIn / 30) * 100));
+  } else if (meta.grain === "year") {
+    daysIn = Math.min(365, daysInQ);
+    daysLeft = Math.max(0, 365 - daysIn);
+    totalDays = 365;
+    pctThrough = Math.min(100, Math.round((daysIn / 365) * 100));
   }
 
   const TARGET = Math.round(13_500_000 * meta.targetMult);
@@ -4295,22 +5016,11 @@ function computeHubQuarterPulse(RD, period) {
   const openCount = hubScale(open.length, meta.isFuture ? 1.05 : meta.mult);
   const openAmt = hubScale(open.reduce((s, d) => s + d.amount, 0), meta.isFuture ? 1.06 : meta.mult);
 
-  const q2Book = RD.RENEWALS.filter((r) => hubRenewalQuarterBucket(r.offset) === "Q2");
-  const q2Open = q2Book.filter((r) => r.status !== "Closed");
-  const q2Closed = q2Book.filter((r) => r.status === "Closed");
-  const q2BookArr = q2Book.reduce((s, r) => s + r.arr, 0);
-  const q2OpenArr = q2Open.reduce((s, r) => s + r.arr, 0);
-  const q2ClosedArr = q2Closed.reduce((s, r) => s + r.arr, 0);
-  const renewPctArr = q2BookArr ? Math.round((q2ClosedArr / q2BookArr) * 100) : 0;
-  const renewPctCnt = q2Book.length ? Math.round((q2Closed.length / q2Book.length) * 100) : 0;
-  const atRisk = q2Open.filter((r) => r.churnSig > 65);
-  const grrBase = 0.91;
-  const nrrBase = 1.08;
-  const grr = grrBase - (atRisk.length / Math.max(1, q2Open.length || q2Book.length)) * 0.05;
-  const nrr = nrrBase;
+  const renew = hubRenewalBookStats(RD, meta);
 
   return {
-    quarterLabel: "Q2 2026",
+    grain: meta.grain,
+    quarterLabel: meta.calendarLabel || `Q2 ${meta.year}`,
     periodLabel: meta.span,
     isFuture: meta.isFuture,
     isPast: meta.isPast,
@@ -4328,14 +5038,14 @@ function computeHubQuarterPulse(RD, period) {
     commitCount: meta.isFuture
       ? hubScale(commitDeals.length, 1.04)
       : hubScale(commitDeals.length, meta.mult),
-    grr,
-    nrr,
-    renewOpenCount: q2Open.length,
-    renewOpenArr: q2OpenArr,
-    renewBookCount: q2Book.length,
-    renewClosedCount: q2Closed.length,
-    renewPctArr,
-    renewPctCnt,
+    grr: renew.grr,
+    nrr: renew.nrr,
+    renewOpenCount: renew.open.length,
+    renewOpenArr: renew.openArr,
+    renewBookCount: renew.book.length,
+    renewClosedCount: renew.closed.length,
+    renewPctArr: renew.renewPctArr,
+    renewPctCnt: renew.renewPctCnt,
     fmt: RD.fmtMoneyShort.bind(RD),
   };
 }
@@ -4369,42 +5079,66 @@ function buildHubSnapshot(period) {
     const RD = window.RD;
     if (!RD) return null;
     const meta = hubPeriodMeta(period || defaultHubPeriod());
+    const m = meta.mult;
+    const ps = (n) => hubScale(n, m);
     const pz = RD.problemZones || {};
     const open = RD.DEALS.filter(d => !d.stage.startsWith("Closed"));
     const commitDeals = open.filter(d => d.forecast === "Commit");
-    const commitAmt = commitDeals.reduce((s, d) => s + d.amount, 0);
+    const commitAmtRaw = commitDeals.reduce((s, d) => s + d.amount, 0);
     const topRisk = open.filter(d => d.riskScore >= 65).sort((a, b) => b.amount - a.amount)[0];
-    const TARGET = 13_500_000;
-    const closed = RD.DEALS.filter(d => d.stage === "Closed Won").reduce((s, d) => s + d.amount, 0);
+    const TARGET = Math.round(13_500_000 * meta.targetMult * meta.yearMult);
+    const closedRaw = RD.DEALS.filter(d => d.stage === "Closed Won").reduce((s, d) => s + d.amount, 0);
+    const closed = meta.isFuture
+      ? hubScale(closedRaw, 0.12 * meta.yearMult)
+      : hubScale(closedRaw, m * (meta.isPast ? 0.96 : 1));
+    const commitAmt = hubScale(commitAmtRaw, meta.isFuture ? 1.08 * meta.whenMult : m);
     const callable = closed + commitAmt * 0.32;
-    const pctTarget = Math.min(99, Math.round((callable / TARGET) * 100));
-    const stages = new Set(open.map(d => d.stage)).size;
+    const pctTarget = TARGET ? Math.min(99, Math.round((callable / TARGET) * 100)) : 0;
+    const stages = hubScale(new Set(open.map(d => d.stage)).size, meta.isFuture ? 1.02 : m);
     const ramped = RD.REPS.filter(r => r.ramped);
-    const avgAtt = ramped.length
+    const avgAttRaw = ramped.length
       ? ramped.reduce((s, r) => s + r.attainmentQ, 0) / ramped.length
       : 0;
-    const atRisk = RD.RENEWALS.filter(r => r.churnSig > 65 && r.status !== "Closed");
-    const maxChurn = atRisk.length ? Math.max(...atRisk.map(r => r.churnSig)) : 0;
-    const sql = RD.CAMPAIGNS.reduce((s, c) => s + (c.sqls || 0), 0);
-    const mql = RD.CAMPAIGNS.reduce((s, c) => s + (c.mqls || 0), 0);
-    const pipeQtd = RD.CAMPAIGNS.reduce((s, c) => s + (c.oppsAmt || 0), 0);
-    const spendQtd = RD.CAMPAIGNS.reduce((s, c) => s + (c.spend || 0), 0);
-    const sqlPriorQ = Math.round(sql * 0.79);
-    const pipePriorQ = Math.round(pipeQtd * 0.84);
-    const openAmt = open.reduce((s, d) => s + d.amount, 0);
-    const newPipe = (RD.stageBalance || []).reduce((s, st) => s + (st.added || 0), 0);
-    const slippedPipe = (RD.stageBalance || []).reduce((s, st) => s + (st.slipped || 0), 0);
-    const actMult = meta.grainMult * (meta.isPast ? 0.9 : meta.isFuture ? 1.02 : 1);
+    const avgAtt = meta.isFuture
+      ? Math.min(0.99, avgAttRaw * 1.04)
+      : meta.isPast
+        ? avgAttRaw * 0.94
+        : avgAttRaw * (0.98 + meta.grainMult * 0.04);
+    const renewBook = hubRenewalBookStats(RD, meta);
+    const maxChurn = renewBook.maxChurn;
+    const sqlRaw = RD.CAMPAIGNS.reduce((s, c) => s + (c.sqls || 0), 0);
+    const mqlRaw = RD.CAMPAIGNS.reduce((s, c) => s + (c.mqls || 0), 0);
+    const pipeQtdRaw = RD.CAMPAIGNS.reduce((s, c) => s + (c.oppsAmt || 0), 0);
+    const spendQtdRaw = RD.CAMPAIGNS.reduce((s, c) => s + (c.spend || 0), 0);
+    const sql = ps(sqlRaw);
+    const mql = ps(mqlRaw);
+    const pipeQtd = ps(pipeQtdRaw);
+    const spendQtd = ps(spendQtdRaw);
+    const sqlPriorQ = hubScale(sqlRaw * 0.79, meta.isPast ? 1.05 : 0.88);
+    const pipePriorQ = hubScale(pipeQtdRaw * 0.84, meta.isPast ? 1.05 : 0.88);
+    const openCount = hubScale(open.length, meta.isFuture ? 1.05 : m);
+    const openAmt = hubScale(open.reduce((s, d) => s + d.amount, 0), meta.isFuture ? 1.06 : m);
+    const newPipe = ps((RD.stageBalance || []).reduce((s, st) => s + (st.added || 0), 0));
+    const slippedPipe = ps((RD.stageBalance || []).reduce((s, st) => s + (st.slipped || 0), 0));
+    const actMult = meta.grainMult * meta.whenMult * meta.yearMult * (meta.isPast ? 0.9 : meta.isFuture ? 1.02 : 1);
     const actNow = aggActivity(synthRepActivity(RD, actMult));
     const actLw = aggActivity(synthRepActivity(RD, actMult * 0.88));
     const actQtd = aggActivity(synthRepActivity(RD, actMult * (meta.grain === "quarter" ? 13 : meta.grain === "month" ? 4.2 : 1)));
     const gongConnected = hubIntegrationConnected("gong");
     const gongPlan = meta.isFuture ? hubGongExpectedSteps(period, actNow.totalActs) : null;
-    const lowAttReps = RD.REPS.filter((r) => r.ramped && r.attainmentQ < 0.55).length;
-    const renewSoon = RD.RENEWALS.filter((r) => r.offset >= 0 && r.offset <= 90 && r.status !== "Closed").length;
-    const arrAtRisk = atRisk.reduce((s, r) => s + r.arr, 0);
-    const crit = open.filter(d => d.riskScore >= 85).length;
-    const warn = open.filter(d => d.riskScore >= 60 && d.riskScore < 85).length;
+    const lowAttReps = hubScale(RD.REPS.filter((r) => r.ramped && r.attainmentQ < 0.55).length, m);
+    const renewSoon = hubScale(renewBook.renewSoon, meta.isFuture ? 1.1 : m);
+    const arrAtRisk = hubScale(renewBook.arrAtRisk, m);
+    const renewAtRisk = hubScale(renewBook.renewAtRisk, m);
+    const crit = hubScale(open.filter(d => d.riskScore >= 85).length, m);
+    const warn = hubScale(open.filter(d => d.riskScore >= 60 && d.riskScore < 85).length, m);
+    const stalled = hubScale(pz.stalled ?? 0, m);
+    const coldReps = hubScale(pz.coldReps ?? 0, m);
+    const churnRisk = hubScale(pz.churnRisk ?? renewBook.renewAtRisk, m);
+    const commitCount = hubScale(
+      commitDeals.length,
+      meta.isFuture ? 1.04 : m,
+    );
     const topPri = window.buildTeamPriorities
       ? (window.buildTeamPriorities(window.resolveScope ? window.resolveScope() : null)[0] || null)
       : null;
@@ -4414,20 +5148,22 @@ function buildHubSnapshot(period) {
 
     return {
       commitAmt,
-      commitCount: commitDeals.length,
-      stalled: pz.stalled ?? 0,
-      coldReps: pz.coldReps ?? 0,
-      churnRisk: pz.churnRisk ?? atRisk.length,
+      commitCount,
+      stalled,
+      coldReps,
+      churnRisk,
       topDeal: topRisk
-        ? (topRisk.account || "Deal").split(" ")[0] + " · " + RD.fmtMoneyShort(topRisk.amount)
+        ? (topRisk.account || "Deal").split(" ")[0] + " · " + RD.fmtMoneyShort(hubScale(topRisk.amount, m))
         : "—",
       topPri: topPri ? `${topPri.pri || "P0"} · ${(topPri.title || "Act now").slice(0, 22)}` : "P0 · De-risk top deal",
       pctTarget,
-      openCount: open.length,
+      openCount,
       stages,
       avgAttPct: Math.round(avgAtt * 100),
       maxChurn,
-      renewAtRisk: atRisk.length,
+      renewAtRisk,
+      renewGrr: renewBook.grr,
+      renewNrr: renewBook.nrr,
       sql,
       mql,
       pipeQtd,
@@ -4467,6 +5203,10 @@ function buildHubSnapshot(period) {
 
 function useHubSnapshot(period) {
   const [snap, setSnap] = useState(() => buildHubSnapshot(period));
+  const periodKey = useMemo(
+    () => hubPeriodStorageKey(normalizeHubPeriod(period || defaultHubPeriod())),
+    [period?.when, period?.grain, period?.year, period?.compare],
+  );
 
   useEffect(() => {
     const refresh = () => setSnap(buildHubSnapshot(period));
@@ -4477,7 +5217,7 @@ function useHubSnapshot(period) {
       window.removeEventListener("rcr-scoring-change", refresh);
       window.removeEventListener("rcr-scope-change", refresh);
     };
-  }, [period?.when, period?.grain]);
+  }, [periodKey, period]);
 
   return snap;
 }
@@ -4498,22 +5238,32 @@ function HubPulseTargetBar({ label, pct, targetPct, tone, tip }) {
   );
 }
 
-function HubPeriodSelector({ period, onChange }) {
-  const setWhen = (when) => onChange({ ...period, when });
-  const setGrain = (grain) => onChange({ ...period, grain });
-  const meta = hubPeriodMeta(period);
+function HubPeriodSelector({ period, onChange, variant = "rail" }) {
+  const p = normalizeHubPeriod(period);
+  const setWhen = (when) => onChange({ ...p, when });
+  const setGrain = (grain) => onChange({ ...p, grain });
+  const setCompare = (compare) => onChange({ ...p, compare });
+  const meta = hubPeriodMeta(p);
+  const isArc = variant === "arc";
 
   return (
-    <div className="home-hub-period" role="group" aria-label="Time period">
+    <div
+      className={"home-hub-period" + (isArc ? " home-hub-period--arc" : "")}
+      role="group"
+      aria-label="Timeframe for orbit metrics"
+      data-hub-period-sync="1"
+    >
+      {!isArc && <p className="home-hub-period-heading">Timeframe</p>}
       <div className="home-hub-period-row">
-        <span className="home-hub-period-axis-label">When</span>
+        <span className="home-hub-period-axis-label">Period</span>
         <div className="home-hub-period-chips">
           {HUB_PERIOD_WHEN.map((w) => (
             <button
               key={w.id}
               type="button"
-              className={"home-hub-period-chip" + (period.when === w.id ? " on" : "")}
-              aria-pressed={period.when === w.id}
+              className={"home-hub-period-chip" + (p.when === w.id ? " on" : "")}
+              aria-pressed={p.when === w.id}
+              aria-label={w.id === "ahead2" ? "Two periods ahead" : w.label}
               onClick={() => setWhen(w.id)}
             >
               {w.label}
@@ -4522,14 +5272,18 @@ function HubPeriodSelector({ period, onChange }) {
         </div>
       </div>
       <div className="home-hub-period-row">
-        <span className="home-hub-period-axis-label">Span</span>
-        <div className="home-hub-period-chips">
+        <span className="home-hub-period-axis-label">Length</span>
+        <div
+          className="home-hub-period-chips home-hub-period-chips--length"
+          role="group"
+          aria-label="Window size"
+        >
           {HUB_PERIOD_GRAIN.map((g) => (
             <button
               key={g.id}
               type="button"
-              className={"home-hub-period-chip" + (period.grain === g.id ? " on" : "")}
-              aria-pressed={period.grain === g.id}
+              className={"home-hub-period-chip" + (p.grain === g.id ? " on" : "")}
+              aria-pressed={p.grain === g.id}
               onClick={() => setGrain(g.id)}
             >
               {g.label}
@@ -4537,63 +5291,98 @@ function HubPeriodSelector({ period, onChange }) {
           ))}
         </div>
       </div>
+      <div className="home-hub-period-row is-pace">
+        <span className="home-hub-period-axis-label">Pace</span>
+        <div className="home-hub-period-chips home-hub-period-chips--pace">
+          {HUB_PERIOD_COMPARE.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              className={"home-hub-period-chip" + (p.compare === c.id ? " on" : "")}
+              aria-pressed={p.compare === c.id}
+              onClick={() => setCompare(c.id)}
+            >
+              {c.label}
+            </button>
+          ))}
+        </div>
+      </div>
       <p className="home-hub-period-caption">
         Viewing <strong>{meta.span}</strong>
-        {period.when === "future" ? " · forecast & playbook" : period.when === "last" ? " · actuals" : " · live quarter"}
+        {" · "}
+        <strong>{meta.compareLabel}</strong>
+        {" · "}
+        {meta.bookHint}
       </p>
     </div>
   );
 }
 
+function hubPulseRailTitle(grain) {
+  if (grain === "week") return "Week pulse";
+  if (grain === "month") return "Month pulse";
+  if (grain === "year") return "Year pulse";
+  return "Quarter pulse";
+}
+
 function HubPulseRail({ pulse, focusLaneId, onFocusLane }) {
   if (!pulse) return null;
   const span = pulse.periodLabel || "This quarter";
+  const railTitle = hubPulseRailTitle(pulse.grain);
   const rows = [
     {
       id: "days-left",
       label: pulse.isFuture ? `${span} · starts in` : pulse.isPast ? `${span} · complete` : "Days left in period",
-      value: pulse.isPast ? "Done" : String(pulse.daysLeft),
+      pairLeft: pulse.isPast ? "Done" : String(pulse.daysLeft),
+      pairRight: pulse.isPast ? `${pulse.pctThrough}%` : pulse.isFuture ? `${pulse.pctCallable}% pipe` : `${pulse.pctThrough}%`,
       detail: pulse.isFuture
-        ? `${pulse.totalDays} day window`
-        : `Day ${pulse.daysIn} of ${pulse.totalDays}`,
+        ? `${pulse.totalDays}-day window · ${pulse.quarterLabel}`
+        : pulse.isPast
+          ? pulse.quarterLabel
+          : `Day ${pulse.daysIn} of ${pulse.totalDays}`,
     },
     {
       id: "pct-through",
       label: pulse.isFuture ? "Pipeline ahead" : "% through period",
-      value: pulse.isFuture ? `${pulse.pctCallable}%` : `${pulse.pctThrough}%`,
+      pairLeft: pulse.isFuture ? `${pulse.pctCallable}%` : `${pulse.pctThrough}%`,
+      pairRight: pulse.isPast ? "0 left" : `${pulse.daysLeft} left`,
       detail: pulse.isFuture ? "Callable if commit holds" : pulse.quarterLabel,
       bar: pulse.isFuture ? pulse.pctCallable : pulse.pctThrough,
     },
     {
       id: "open-deals",
       label: "Open deals",
-      value: pulse.openCount.toLocaleString(),
-      detail: `${pulse.fmt(pulse.openAmt)} · ${span}`,
+      pairLeft: pulse.openCount.toLocaleString(),
+      pairRight: pulse.fmt(pulse.openAmt),
+      detail: span,
     },
     {
       id: "closed",
       label: pulse.isFuture ? "Closed won (proj.)" : `Closed won · ${span}`,
-      value: pulse.fmt(pulse.closedWon),
-      detail: `${pulse.pctBooked}% of ${span} target`,
+      pairLeft: pulse.fmt(pulse.closedWon),
+      pairRight: `${pulse.pctBooked}% quota`,
+      detail: `${pulse.fmt(pulse.target)} ${pulse.periodLabel || span} target`,
     },
     {
       id: "commit",
       label: "Commit",
-      value: pulse.fmt(pulse.commitAmt),
-      detail: `${pulse.commitCount} deal${pulse.commitCount === 1 ? "" : "s"}`,
+      pairLeft: pulse.fmt(pulse.commitAmt),
+      pairRight: `${pulse.commitCount} deal${pulse.commitCount === 1 ? "" : "s"}`,
+      detail: `${pulse.fmt(pulse.target)} target`,
     },
     {
       id: "renew-open",
-      label: "Renewals open · Q2",
-      value: String(pulse.renewOpenCount),
-      detail: `${pulse.fmt(pulse.renewOpenArr)} ARR open`,
+      label: `Renewals open · ${pulse.quarterLabel || span}`,
+      pairLeft: String(pulse.renewOpenCount),
+      pairRight: `${pulse.fmt(pulse.renewOpenArr)} ARR`,
+      detail: "Open renewal accounts · ARR",
     },
     hubRenewalPulseRow(pulse),
   ];
 
   return (
-    <aside className="home-hub-pulse-rail" aria-label="Quarter pulse">
-      <h2 className="home-hub-pulse-title">Quarter pulse</h2>
+    <aside className="home-hub-pulse-rail" aria-label={railTitle}>
+      <h2 className="home-hub-pulse-title">{railTitle}</h2>
       <p className="home-hub-pulse-asof">
         Demo · {pulse.periodLabel || pulse.quarterLabel} · refreshes on drill-down
       </p>
@@ -4644,7 +5433,16 @@ function HubPulseRail({ pulse, focusLaneId, onFocusLane }) {
               ) : (
                 <>
                   <span className="home-hub-pulse-k">{r.label}</span>
-                  <span className="home-hub-pulse-v">{r.value}</span>
+                  <span
+                    className="home-hub-pulse-v home-hub-pulse-v-pair"
+                    aria-label={`${r.pairLeft}, ${r.pairRight}`}
+                  >
+                    <span className="home-hub-pulse-pair-a">{r.pairLeft}</span>
+                    <span className="home-hub-pulse-pair-sep" aria-hidden="true">
+                      ·
+                    </span>
+                    <span className="home-hub-pulse-pair-b">{r.pairRight}</span>
+                  </span>
                   {r.detail && <span className="home-hub-pulse-d">{r.detail}</span>}
                   {r.bar != null && (
                     <div className="home-hub-pulse-bar" aria-hidden="true">
@@ -4718,17 +5516,18 @@ function hubLaneMetrics(type, snap) {
     }
     case "demand":
     case "campaigns": {
-      const sqlD = hubDeltaPct(snap.sql, snap.sqlPriorQ, "SQL QoQ");
-      const pipeD = hubDeltaPct(snap.pipeQtd, snap.pipePriorQ, "pipe QoQ");
+      const span = snap.period?.span || "This quarter";
+      const sqlD = hubDeltaPct(snap.sql, snap.sqlPriorQ, "vs prior");
+      const pipeD = hubDeltaPct(snap.pipeQtd, snap.pipePriorQ, "pipe");
       return [
-        row("sql", "SQL · QTD", snap.sql.toLocaleString(), sqlD, sqlD.tone,
-          hubPeriods(["Prior Q", "QTD"], [snap.sqlPriorQ, snap.sql])),
-        row("mql", "MQL · QTD", snap.mql.toLocaleString(), null, "fl",
-          hubPeriods(["Prior Q", "QTD"], [Math.round(snap.mql * 0.82), snap.mql])),
-        row("pipe", "Pipe created · QTD", fmt(snap.pipeQtd), pipeD, pipeD.tone,
-          hubPeriods(["Prior Q", "QTD"], [snap.pipePriorQ, snap.pipeQtd], (v) => fmt(v))),
-        row("spend", "Spend · QTD", fmt(snap.spendQtd), null, "fl",
-          hubPeriods(["Prior Q", "QTD"], [Math.round(snap.spendQtd * 0.86), snap.spendQtd], (v) => fmt(v))),
+        row("sql", `SQL · ${span}`, snap.sql.toLocaleString(), sqlD, sqlD.tone,
+          hubPeriods(["Prior", span], [snap.sqlPriorQ, snap.sql])),
+        row("mql", `MQL · ${span}`, snap.mql.toLocaleString(), null, "fl",
+          hubPeriods(["Prior", span], [Math.round(snap.mql * 0.82), snap.mql])),
+        row("pipe", `Pipe created · ${span}`, fmt(snap.pipeQtd), pipeD, pipeD.tone,
+          hubPeriods(["Prior", span], [snap.pipePriorQ, snap.pipeQtd], (v) => fmt(v))),
+        row("spend", `Spend · ${span}`, fmt(snap.spendQtd), null, "fl",
+          hubPeriods(["Prior", span], [Math.round(snap.spendQtd * 0.86), snap.spendQtd], (v) => fmt(v))),
         row("ratio", "Avg pipe ratio",
           snap.spendQtd ? `${(snap.pipeQtd / snap.spendQtd).toFixed(1)}×` : "—", null, "fl"),
       ];
@@ -4789,16 +5588,27 @@ function hubLaneMetrics(type, snap) {
         row("hire-signal", "Top recommendation", snap.capacityTopRec || "Balanced", null, snap.capacityHire ? "dn" : "fl"),
       ];
     }
-    case "renew":
+    case "renew": {
+      const span = snap.period?.span || "This quarter";
+      const p = snap.pulse;
+      const grrPct = p ? Math.round(p.grr * 100) : Math.round((snap.renewGrr || 0.91) * 100);
+      const nrrPct = p ? Math.round(p.nrr * 100) : Math.round((snap.renewNrr || 1.05) * 100);
+      const grrTone = (p?.grr ?? snap.renewGrr ?? 0) >= HUB_GRR_TARGET ? "up" : "dn";
+      const nrrTone = (p?.nrr ?? snap.renewNrr ?? 1) >= HUB_NRR_TARGET ? "up" : (p?.nrr ?? snap.renewNrr ?? 1) >= 1 ? "fl" : "dn";
       return [
+        row("grr", `GRR · ${span}`, `${grrPct}%`, null, grrTone,
+          hubPeriods(["Target", span], [92, grrPct], (v) => `${v}%`)),
+        row("nrr", `NRR · ${span}`, `${nrrPct}%`, null, nrrTone,
+          hubPeriods(["Target", span], [105, nrrPct], (v) => `${v}%`)),
         row("churn", "Max churn signal", String(snap.maxChurn), null, snap.maxChurn >= 70 ? "dn" : "fl",
-          hubPeriods(["Last week", "Now"], [snap.maxChurn - 8, snap.maxChurn])),
+          hubPeriods(["Prior", span], [Math.max(0, snap.maxChurn - 8), snap.maxChurn])),
         row("at-risk", "Accounts at risk", String(snap.renewAtRisk), null, snap.renewAtRisk ? "dn" : "up",
-          hubPeriods(["Last month", "Now"], [Math.max(0, snap.renewAtRisk - 2), snap.renewAtRisk])),
+          hubPeriods(["Prior", span], [Math.max(0, snap.renewAtRisk - 2), snap.renewAtRisk])),
         row("arr-risk", "ARR at risk", fmt(snap.arrAtRisk), null, "dn",
-          hubPeriods(["Last month", "Now"], [Math.round(snap.arrAtRisk * 0.9), snap.arrAtRisk], (v) => fmt(v))),
-        row("renew-soon", "Renewals · 90d", String(snap.renewSoon), null, "fl"),
+          hubPeriods(["Prior", span], [Math.round(snap.arrAtRisk * 0.9), snap.arrAtRisk], (v) => fmt(v))),
+        row("renew-soon", `Renewals due · ${span}`, String(snap.renewSoon), null, "fl"),
       ];
+    }
     case "alerts":
       return [
         row("crit", "Critical open", String(snap.crit), null, snap.crit ? "dn" : "up",
@@ -4926,7 +5736,7 @@ function HubHoverPopover({ node, snap, x, y }) {
   return (
     <div
       className="home-hub-hover-popover"
-      style={{ left: pos.left, top: pos.top, "--accent": node.accent }}
+      style={{ left: pos.left, top: pos.top, "--accent": orbitRingAccent(node.ring) }}
       role="tooltip"
     >
       <div className="home-hub-hover-popover-head">{LANE_LABELS[node.id]}</div>
@@ -4946,123 +5756,428 @@ function HubHoverPopover({ node, snap, x, y }) {
   );
 }
 
-function HubMetricsSidebar({ node, snap, onClose, onOpenLane, onMetricClick }) {
+/** Same metric rows as HubMetricsSidebar — single source via hubLaneMetrics */
+function HubLaneMetricsRowList({ node, snap, onMetricClick, rowClassName }) {
   const rows = hubLaneMetrics(node.preview, snap) || [];
+  if (!rows.length) {
+    return <p className="home-hub-metrics-empty">No metrics for this lane yet.</p>;
+  }
+  const rowCls = "home-hub-metrics-row" + (rowClassName ? " " + rowClassName : "");
+  return (
+    <>
+      {rows.map((r) => (
+        <button
+          key={r.id}
+          type="button"
+          className={rowCls}
+          onClick={() => onMetricClick(node, r.id)}
+        >
+          <div className="home-hub-metrics-row-top">
+            <span className="home-hub-pop-k">{r.label}</span>
+            <span className="home-hub-pop-v">{r.value}</span>
+          </div>
+          {r.delta && <span className={`home-hub-pop-d ${r.tone || "fl"}`}>{r.delta}</span>}
+          {r.periods && <HubPopoverCompare periods={r.periods} />}
+          <span className="home-hub-metrics-row-go">Open in tool →</span>
+        </button>
+      ))}
+    </>
+  );
+}
+
+/** Orbit Arc sheet — up to 3 inline metric chips + optional ··· (opens lane drawer) */
+function HubArcLaneRowSummary({ node, snap, onMetricClick, onOpenLane }) {
+  const rows = snap ? hubLaneMetrics(node.preview, snap) : [];
+  const summary = hubCardSummary(node.preview, snap);
+  const chips = rows.slice(0, 3);
+  const hasMore = rows.length > 3;
+
+  return (
+    <div className="home-hub-orbit-arc-metrics" role="group" aria-label={`${LANE_LABELS[node.id]} key metrics`}>
+      {chips.map((r) => (
+        <button
+          key={r.id}
+          type="button"
+          className="home-hub-orbit-arc-metric-chip"
+          onClick={() => onMetricClick(node, r.id)}
+          title={`${r.label}: ${r.value}${r.delta ? ` · ${r.delta}` : ""}`}
+        >
+          <span className="home-hub-orbit-arc-metric-k">{r.label}</span>
+          <span className="home-hub-orbit-arc-metric-v">{r.value}</span>
+        </button>
+      ))}
+      {!chips.length && summary && (
+        <button
+          type="button"
+          className="home-hub-orbit-arc-metric-chip is-solo"
+          onClick={() => onOpenLane(node)}
+          title={summary.label}
+        >
+          <span className="home-hub-orbit-arc-metric-v">{summary.value}</span>
+          <span className="home-hub-orbit-arc-metric-k">{summary.label}</span>
+        </button>
+      )}
+      {hasMore && (
+        <button
+          type="button"
+          className="home-hub-orbit-arc-metric-more"
+          onClick={() => onOpenLane(node)}
+          aria-label={`All metrics for ${LANE_LABELS[node.id]}`}
+          title="Full metrics for this lane"
+        >
+          ···
+        </button>
+      )}
+    </div>
+  );
+}
+
+function HubMetricsSidebar({ node, snap, onClose, onOpenLane, onMetricClick }) {
   return (
     <aside
-      className="home-hub-metrics-panel is-open"
-      style={{ "--accent": node.accent }}
+      className="home-hub-right-rail home-hub-metrics-panel is-open"
+      style={{ "--accent": orbitRingAccent(node.ring) }}
       role="dialog"
       aria-label={LANE_LABELS[node.id] + " metrics"}
     >
-      <div className="home-hub-metrics-head">
-        <div className="home-hub-metrics-head-text">
-          <span className="home-hub-metrics-eyebrow">Lane metrics</span>
-          <h2 className="home-hub-metrics-title">{LANE_LABELS[node.id]}</h2>
-          <p className="home-hub-metrics-sub">{node.action}</p>
-        </div>
-        <button type="button" className="home-hub-metrics-close" onClick={onClose} aria-label="Close metrics">
-          ✕
-        </button>
-      </div>
-      <div className="home-hub-metrics-rows">
-        {!rows.length && (
-          <p className="home-hub-metrics-empty">No metrics for this lane yet.</p>
-        )}
-        {rows.map((r) => (
-          <button
-            key={r.id}
-            type="button"
-            className="home-hub-metrics-row"
-            onClick={() => onMetricClick(node, r.id)}
-          >
-            <div className="home-hub-metrics-row-top">
-              <span className="home-hub-pop-k">{r.label}</span>
-              <span className="home-hub-pop-v">{r.value}</span>
-            </div>
-            {r.delta && <span className={`home-hub-pop-d ${r.tone || "fl"}`}>{r.delta}</span>}
-            {r.periods && <HubPopoverCompare periods={r.periods} />}
-            <span className="home-hub-metrics-row-go">Open in tool →</span>
+      <div className="home-hub-metrics-shell">
+        <div className="home-hub-metrics-head">
+          <div className="home-hub-metrics-head-text">
+            <span className="home-hub-metrics-eyebrow">Lane metrics</span>
+            <h2 className="home-hub-metrics-title">{LANE_LABELS[node.id]}</h2>
+            <p className="home-hub-metrics-sub">{node.action}</p>
+          </div>
+          <button type="button" className="home-hub-metrics-close" onClick={onClose} aria-label="Close metrics">
+            ✕
           </button>
-        ))}
-      </div>
-      <div className="home-hub-metrics-foot">
-        <button type="button" className="home-hub-metrics-open-lane" onClick={() => onOpenLane(node)}>
-          Open {LANE_LABELS[node.id]} →
-        </button>
+        </div>
+        <div className="home-hub-metrics-body">
+          <div className="home-hub-metrics-rows">
+            <HubLaneMetricsRowList node={node} snap={snap} onMetricClick={onMetricClick} />
+          </div>
+        </div>
+        <div className="home-hub-metrics-foot">
+          <button type="button" className="home-hub-metrics-open-lane" onClick={() => onOpenLane(node)}>
+            Open {LANE_LABELS[node.id]} →
+          </button>
+        </div>
       </div>
     </aside>
   );
 }
 
+function hubFunnelFocusableSelector() {
+  return 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+}
+
+function hubFunnelFocusables(root) {
+  if (!root) return [];
+  return Array.from(root.querySelectorAll(hubFunnelFocusableSelector())).filter(
+    (el) => el.getClientRects().length > 0 && !el.hasAttribute("disabled"),
+  );
+}
+
+function HubFunnelSheet({ open, onClose, ringNodes, snap, onOpenLane, onMetricClick, highlightLaneId }) {
+  const panelRef = useRef(null);
+  const closeBtnRef = useRef(null);
+  const lastFocusRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return;
+    lastFocusRef.current = document.activeElement;
+    const id = window.requestAnimationFrame(() => {
+      closeBtnRef.current?.focus();
+    });
+    return () => {
+      window.cancelAnimationFrame(id);
+      const prev = lastFocusRef.current;
+      if (prev && typeof prev.focus === "function") {
+        try { prev.focus(); } catch (e) {}
+      }
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose();
+        return;
+      }
+      if (e.key !== "Tab") return;
+      const root = panelRef.current;
+      if (!root) return;
+      const active = document.activeElement;
+      if (!root.contains(active)) return;
+      const list = hubFunnelFocusables(root);
+      if (!list.length) return;
+      const first = list[0];
+      const last = list[list.length - 1];
+      if (e.shiftKey) {
+        if (active === first) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else if (active === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
+  }, [open, onClose]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onFocusIn = (e) => {
+      const root = panelRef.current;
+      if (!root || root.contains(e.target)) return;
+      const list = hubFunnelFocusables(root);
+      if (!list.length) return;
+      window.requestAnimationFrame(() => {
+        if (!panelRef.current?.contains(document.activeElement)) {
+          list[0].focus();
+        }
+      });
+    };
+    document.addEventListener("focusin", onFocusIn, true);
+    return () => document.removeEventListener("focusin", onFocusIn, true);
+  }, [open]);
+
+  if (!open) return null;
+
+  return (
+    <div className="home-hub-funnel-sheet" role="presentation">
+      <button
+        type="button"
+        className="home-hub-funnel-sheet-scrim"
+        tabIndex={-1}
+        onClick={onClose}
+        aria-label="Close Orbit Arc"
+      />
+      <div
+        ref={panelRef}
+        className="home-hub-funnel-sheet-panel home-hub-orbit-arc-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={HUB_ORBIT_ARC_TITLE_ID}
+      >
+        <header className="home-hub-funnel-sheet-head">
+          <div className="home-hub-funnel-sheet-head-text">
+            <span className="home-hub-funnel-sheet-eyebrow">Clockwise funnel</span>
+            <h2 id={HUB_ORBIT_ARC_TITLE_ID} className="home-hub-funnel-sheet-title">
+              Orbit Arc
+            </h2>
+            <p className="home-hub-funnel-sheet-lede">
+              Full-width rows in ring order — up to three key metrics per lane; ··· opens the full drawer.
+            </p>
+          </div>
+          <button
+            ref={closeBtnRef}
+            type="button"
+            className="home-hub-funnel-sheet-close"
+            onClick={onClose}
+            aria-label="Close Orbit Arc"
+          >
+            ✕
+          </button>
+        </header>
+        <div
+          className="home-hub-orbit-arc-rows"
+          style={{ "--arc-row-count": ringNodes.length }}
+        >
+          {ringNodes.map((node) => (
+            <section
+              key={node.id}
+              className={
+                "home-hub-orbit-arc-row"
+                + (highlightLaneId === node.id ? " is-orbit-highlight" : "")
+              }
+              style={{ "--accent": orbitRingAccent(node.ring) }}
+              aria-labelledby={`home-hub-orbit-arc-sec-${node.id}`}
+            >
+              <span className="home-hub-orbit-arc-row-strip" aria-hidden="true" />
+              <div className="home-hub-orbit-arc-row-main">
+                <div className="home-hub-orbit-arc-row-titleline">
+                  <span className="home-hub-orbit-arc-row-step" aria-hidden="true">
+                    {node.ring + 1}
+                  </span>
+                  <h3 id={`home-hub-orbit-arc-sec-${node.id}`} className="home-hub-orbit-arc-row-title">
+                    {LANE_LABELS[node.id]}
+                  </h3>
+                </div>
+                <p className="home-hub-orbit-arc-row-intent" title={node.action}>
+                  {node.action}
+                </p>
+              </div>
+              <HubArcLaneRowSummary
+                node={node}
+                snap={snap}
+                onMetricClick={onMetricClick}
+                onOpenLane={onOpenLane}
+              />
+              <button
+                type="button"
+                className="home-hub-orbit-arc-row-open"
+                onClick={() => onOpenLane(node)}
+              >
+                Open
+              </button>
+            </section>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function hubCardSummary(type, snap) {
   const fmt = snap?.fmt || ((n) => "$" + Math.round(n / 1e6) + "M");
+  const span = snap?.period?.span || "This quarter";
   switch (type) {
     case "demand":
+      return snap
+        ? {
+            value: snap.sql.toLocaleString(),
+            label: `${snap.mql.toLocaleString()} MQL · top of funnel · ${span}`,
+          }
+        : {
+            value: "4,352",
+            label: `2,180 MQL · top of funnel · ${span}`,
+          };
     case "campaigns":
-      return { value: snap ? snap.sql.toLocaleString() : "4,352", label: "SQL QTD" };
+      return snap
+        ? {
+            value: snap.sql.toLocaleString(),
+            label: `${fmt(snap.pipeQtd)} pipe created · ${span}`,
+          }
+        : {
+            value: "4,352",
+            label: `$18.2M pipe created · ${span}`,
+          };
     case "activity": {
-      const span = snap?.period?.span || "this week";
+      const w = snap?.period?.span || "this week";
       if (snap?.period?.isFuture && snap.gongPlan) {
+        const g = snap.gongPlan;
         return {
-          value: snap.gongPlan.steps.toLocaleString(),
-          label: snap.gongConnected ? `Gong steps · ${span}` : `Gong playbook · ${span}`,
+          value: g.steps.toLocaleString(),
+          label: `${g.meetings.toLocaleString()} mtgs planned · Gong · ${w}`,
         };
       }
+      const acts = snap ? snap.actWeekTotal.toLocaleString() : "2.4k";
+      const mtgs = snap ? snap.actNow.meetings.toLocaleString() : "182";
       return {
-        value: snap ? snap.actWeekTotal.toLocaleString() : "2.4k",
-        label: `activities · ${span}`,
+        value: acts,
+        label: `${mtgs} meetings · team motion · ${w}`,
       };
     }
     case "pipeline":
-      return { value: snap ? String(snap.openCount) : "48", label: "open deals" };
+      return snap
+        ? {
+            value: String(snap.openCount),
+            label: `${fmt(snap.openAmt)} open ACV`,
+          }
+        : {
+            value: "48",
+            label: "$42M open ACV",
+          };
     case "forecast":
-      return { value: snap ? `${snap.pctTarget}%` : "78%", label: "to target" };
-    case "warroom": {
-      const deal = snap ? snap.topDeal : "Atlas · $1.2M";
-      const parts = deal.split(" · ");
-      return { value: parts.length > 1 ? parts[parts.length - 1] : deal, label: parts[0] || "top deal" };
-    }
+      return snap
+        ? {
+            value: `${snap.pctTarget}%`,
+            label: `Coverage vs quota · ${span}`,
+          }
+        : {
+            value: "78%",
+            label: "Coverage vs quota · forecast lane",
+          };
+    case "warroom":
+      return snap
+        ? {
+            value: fmt(snap.commitAmt),
+            label: snap.pulse
+              ? `${fmt(snap.pulse.closedWon)} closed won · ${span}`
+              : `Commit · ${span}`,
+          }
+        : {
+            value: "$11.4M",
+            label: "$9.4M closed won · quarter",
+          };
     case "coach":
-      return { value: snap ? `${snap.avgAttPct}%` : "72%", label: "avg attainment" };
+      return snap
+        ? {
+            value: `${snap.avgAttPct}%`,
+            label: `${snap.lowAttReps} reps below 55% · attainment`,
+          }
+        : {
+            value: "72%",
+            label: "0 reps below 55%",
+          };
     case "capacity":
-      return {
-        value: snap ? `${snap.capacityAvgUtil}%` : "94%",
-        label: snap?.capacityHire ? "util · hire signal" : "org utilization",
-      };
+      return snap
+        ? {
+            value: `${snap.capacityAvgUtil}%`,
+            label: snap.capacityOverloaded > 0
+              ? `${snap.capacityOverloaded} hot territories · ${span}`
+              : `${snap.capacityUndercap} open cap · ${span}`,
+          }
+        : {
+            value: "94%",
+            label: "2 hot territories · util",
+          };
     case "renew": {
       const p = snap?.pulse;
       if (p) {
         const grrPct = Math.round(p.grr * 100);
         const nrrPct = Math.round(p.nrr * 100);
         return {
-          split: true,
-          grr: `GRR ${grrPct}%`,
-          nrr: `NRR ${nrrPct}%`,
-          grrTone: p.grr >= HUB_GRR_TARGET ? "up" : "dn",
-          nrrTone: p.nrr >= HUB_NRR_TARGET ? "up" : p.nrr >= 1 ? "fl" : "dn",
-          label: `${p.renewOpenCount} open · ${p.fmt(p.renewOpenArr)} · Q2`,
+          value: `${grrPct}% GRR`,
+          label: `NRR ${nrrPct}% · ${p.renewOpenCount} open · ${p.fmt(p.renewOpenArr)}`,
         };
       }
-      return { value: snap ? String(snap.maxChurn) : "82", label: "max churn signal" };
+      return {
+        value: `${Math.round((snap?.renewGrr || 0.88) * 100)}% GRR`,
+        label: `NRR ${Math.round((snap?.renewNrr || 1.02) * 100)}% · churn signal`,
+      };
     }
     case "alerts":
-      return { value: snap ? String(snap.crit) : "3", label: "critical open" };
+      return snap
+        ? {
+            value: `${snap.crit} critical`,
+            label: `${snap.warn} warnings · deal risk`,
+          }
+        : {
+            value: "3 critical",
+            label: "12 warnings · deal risk",
+          };
     case "pulse":
-      return { value: snap ? fmt(snap.commitAmt) : "$11.4M", label: "commit" };
+      return {
+        value: `${snap ? snap.pctTarget : 78}%`,
+        label: snap ? `${fmt(snap.commitAmt)} commit · ${span}` : "$11.4M commit · pace",
+      };
     case "admin":
-      return { value: snap ? String(snap.stalled) : "12", label: "stalled zones" };
+      return snap
+        ? {
+            value: `${snap.stalled} stalled`,
+            label: `${snap.coldReps} cold reps · problem zones`,
+          }
+        : {
+            value: "12 stalled",
+            label: "3 cold reps · problem zones",
+          };
     default:
       return { value: "—", label: "live data" };
   }
 }
 
-function HubFunnelNavButton({ className, onClick, active, label, title }) {
+function HubFunnelNavButton({ className, onClick, active, label, title, tourAnchor }) {
   const dots = Array.from({ length: ORBIT_LANES }, (_, i) => i);
   return (
     <button
       type="button"
       className={"home-hub-orbit-btn" + (active ? " on" : "") + (className ? " " + className : "")}
+      data-tour={tourAnchor || undefined}
       onClick={onClick}
       title={title || "Back to the funnel"}
       aria-label={title || "Back to the funnel"}
@@ -5094,64 +6209,339 @@ function HubFunnelNavButton({ className, onClick, active, label, title }) {
   );
 }
 
-function HubWatchSidebar({ items, hover, onGo, onHover, onLaneFocus }) {
-  if (!items.length) return null;
+function HubMassRemindersModal({ onClose }) {
+  const [triggersOn, setTriggersOn] = useState(() => new Set(HUB_MASS_TRIGGER_IDS));
+  const [recipients, setRecipients] = useState({
+    owner: true,
+    sdr: true,
+    manager: true,
+  });
+  const [channel, setChannel] = useState("teams");
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const toggleTrigger = (id) => {
+    setTriggersOn((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const selectAllTriggers = () => setTriggersOn(new Set(HUB_MASS_TRIGGER_IDS));
+  const clearTriggers = () => setTriggersOn(new Set());
+
+  const toggleRecipient = (key) => {
+    setRecipients((r) => ({ ...r, [key]: !r[key] }));
+  };
+
+  const grouped = useMemo(() => {
+    const m = new Map();
+    for (const t of HUB_MASS_REMINDER_TRIGGERS) {
+      if (!m.has(t.cat)) m.set(t.cat, []);
+      m.get(t.cat).push(t);
+    }
+    return [...m.entries()];
+  }, []);
+
+  const queueNudges = () => {
+    const triggerIds = HUB_MASS_TRIGGER_IDS.filter((id) => triggersOn.has(id));
+    if (triggerIds.length === 0) {
+      window.dispatchEvent(
+        new CustomEvent("rcr-toast", {
+          detail: { text: "Select at least one trigger to include in the nudge run." },
+        }),
+      );
+      return;
+    }
+    if (!recipients.owner && !recipients.sdr && !recipients.manager) {
+      window.dispatchEvent(
+        new CustomEvent("rcr-toast", {
+          detail: { text: "Select who should be on the thread (owner, SDR, and/or manager)." },
+        }),
+      );
+      return;
+    }
+
+    const payload = {
+      kind: "hub_mass_reminders",
+      version: 1,
+      demo: true,
+      channel,
+      triggers: triggerIds.map((id) => {
+        const t = HUB_MASS_REMINDER_TRIGGERS.find((x) => x.id === id);
+        return { id, label: t?.label, category: t?.cat };
+      }),
+      thread: {
+        includeAccountOwner: recipients.owner,
+        includeSdrOrCoverage: recipients.sdr,
+        includeDirectManager: recipients.manager,
+        /** Real wiring: resolve owner / SDR / manager from CRM + Entra ID; CC optional exec sponsor. */
+      },
+      delivery: {
+        teams: channel === "teams",
+        email: channel === "email",
+        /** Production: Microsoft Graph chatMessage / sendMail, or workflow engine webhook. */
+      },
+      queuedAt: new Date().toISOString(),
+    };
+
+    try {
+      console.info("[hub-mass-reminders] queue payload", payload);
+    } catch (e) {}
+
+    window.dispatchEvent(
+      new CustomEvent("rcr-toast", {
+        detail: {
+          text:
+            channel === "teams"
+              ? `Demo: queued Teams nudges for ${triggerIds.length} trigger(s) — see console for payload.`
+              : `Demo: queued email nudges for ${triggerIds.length} trigger(s) — see console for payload.`,
+        },
+      }),
+    );
+    onClose();
+  };
+
   return (
-    <aside className="home-hub-sidebar" aria-label="Areas to watch">
-      <h2 className="home-hub-sidebar-title">Watch out</h2>
-      <ul className="home-hub-sidebar-list">
-        {items.map(item => (
-          <li key={item.intentId}>
-            <button
-              type="button"
-              className={"home-hub-bubble home-hub-bubble-watch" + (hover === item.intentId ? " on" : "")}
-              onClick={() => onGo(item)}
-              onMouseEnter={() => {
-                onHover(item.intentId);
-                if (onLaneFocus) onLaneFocus(item.intentId);
-              }}
-              onMouseLeave={() => {
-                onHover(null);
-                if (onLaneFocus) {
-                  onLaneFocus((cur) => (cur === item.intentId ? null : cur));
-                }
-              }}
-            >
-              <span className="home-hub-bubble-lane">{item.laneLabel}</span>
-              <span className="home-hub-bubble-text">{item.text}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
+    <div className="home-hub-mass-modal-root" role="presentation">
+      <button type="button" className="home-hub-mass-modal-scrim" aria-label="Dismiss" onClick={onClose} />
+      <div
+        className="home-hub-mass-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="home-hub-mass-modal-title"
+        onMouseDown={(e) => e.stopPropagation()}
+      >
+        <div className="home-hub-mass-modal-head">
+          <div>
+            <p className="home-hub-mass-modal-eyebrow">Orbit</p>
+            <h2 id="home-hub-mass-modal-title" className="home-hub-mass-modal-title">
+              Mass manage · team nudges
+            </h2>
+            <p className="home-hub-mass-modal-lede">
+              Pick what Rev Ops or a manager wants the field reminded about. In production this fans out to
+              Microsoft Teams or email with owners, coverage (SDR), and managers on the thread.
+            </p>
+          </div>
+          <button type="button" className="home-hub-mass-modal-x" aria-label="Close" onClick={onClose}>
+            ×
+          </button>
+        </div>
+
+        <div className="home-hub-mass-modal-toolbar">
+          <button type="button" className="home-hub-mass-modal-btn" onClick={selectAllTriggers}>
+            Select all triggers
+          </button>
+          <button type="button" className="home-hub-mass-modal-btn home-hub-mass-modal-btn-dim" onClick={clearTriggers}>
+            Clear triggers
+          </button>
+          <span className="home-hub-mass-modal-count">{triggersOn.size} triggers on</span>
+        </div>
+
+        <div className="home-hub-mass-modal-body">
+          <fieldset className="home-hub-mass-fieldset">
+            <legend className="home-hub-mass-legend">Triggers to scan</legend>
+            {grouped.map(([cat, rows]) => (
+              <div key={cat} className="home-hub-mass-cat">
+                <h3 className="home-hub-mass-cat-title">{cat}</h3>
+                <ul className="home-hub-mass-cat-list">
+                  {rows.map((t) => (
+                    <li key={t.id} className={"home-hub-mass-row" + (triggersOn.has(t.id) ? " is-on" : "")}>
+                      <label className="home-hub-mass-check">
+                        <input type="checkbox" checked={triggersOn.has(t.id)} onChange={() => toggleTrigger(t.id)} />
+                        <span className="home-hub-mass-check-text">
+                          <span className="home-hub-mass-row-label">{t.label}</span>
+                          <span className="home-hub-mass-row-desc">{t.desc}</span>
+                        </span>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </fieldset>
+
+          <fieldset className="home-hub-mass-fieldset">
+            <legend className="home-hub-mass-legend">Who is on the thread</legend>
+            <ul className="home-hub-mass-inline-list">
+              <li>
+                <label className="home-hub-mass-inline">
+                  <input type="checkbox" checked={recipients.owner} onChange={() => toggleRecipient("owner")} />
+                  Deal / account owner
+                </label>
+              </li>
+              <li>
+                <label className="home-hub-mass-inline">
+                  <input type="checkbox" checked={recipients.sdr} onChange={() => toggleRecipient("sdr")} />
+                  SDR or coverage rep
+                </label>
+              </li>
+              <li>
+                <label className="home-hub-mass-inline">
+                  <input type="checkbox" checked={recipients.manager} onChange={() => toggleRecipient("manager")} />
+                  Direct manager
+                </label>
+              </li>
+            </ul>
+          </fieldset>
+
+          <fieldset className="home-hub-mass-fieldset">
+            <legend className="home-hub-mass-legend">Channel</legend>
+            <div className="home-hub-mass-channel">
+              <label className="home-hub-mass-radio">
+                <input
+                  type="radio"
+                  name="hub-mass-channel"
+                  checked={channel === "teams"}
+                  onChange={() => setChannel("teams")}
+                />
+                Microsoft Teams
+              </label>
+              <label className="home-hub-mass-radio">
+                <input
+                  type="radio"
+                  name="hub-mass-channel"
+                  checked={channel === "email"}
+                  onChange={() => setChannel("email")}
+                />
+                Email
+              </label>
+            </div>
+            <p className="home-hub-mass-hint">
+              Demo only: nothing is sent. Payload is logged for a future Graph / workflow hook (per match: resolve
+              recipients, template body with deal/account deep links, manager CC).
+            </p>
+          </fieldset>
+        </div>
+
+        <div className="home-hub-mass-modal-foot">
+          <button type="button" className="home-hub-mass-modal-primary" onClick={queueNudges}>
+            Queue nudges
+          </button>
+          <span className="home-hub-mass-modal-foot-hint">Esc to close · selections reset next open</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function HubWatchSidebar({ items, hover, onGo, onDismiss, onHover, onLaneFocus, onOpenMassReminders }) {
+  return (
+    <aside className="home-hub-sidebar" aria-label="Areas to watch" data-tour="hub-watch-rail">
+      <div className="home-hub-sidebar-head">
+        <h2 className="home-hub-sidebar-title">Watch out</h2>
+        {typeof onOpenMassReminders === "function" && (
+          <button
+            type="button"
+            className="home-hub-mass-remind-btn"
+            onClick={onOpenMassReminders}
+            data-tour="hub-mass-remind"
+          >
+            Mass manage
+          </button>
+        )}
+      </div>
+      {items.length > 0 ? (
+        <ul className="home-hub-sidebar-list">
+          {items.map((item) => (
+            <li key={item.intentId}>
+              <div
+                className={"home-hub-bubble home-hub-bubble-watch" + (hover === item.intentId ? " on" : "")}
+                onMouseEnter={() => {
+                  onHover(item.intentId);
+                  if (onLaneFocus) onLaneFocus(item.intentId);
+                }}
+                onMouseLeave={() => {
+                  onHover(null);
+                  if (onLaneFocus) {
+                    onLaneFocus((cur) => (cur === item.intentId ? null : cur));
+                  }
+                }}
+              >
+                <button type="button" className="home-hub-bubble-main" onClick={() => onGo(item)}>
+                  <span className="home-hub-bubble-lane">{item.laneLabel}</span>
+                  <span className="home-hub-bubble-text">{item.text}</span>
+                </button>
+                <div className="home-hub-bubble-actions">
+                  <button type="button" className="home-hub-bubble-act primary" onClick={() => onGo(item)}>
+                    Act
+                  </button>
+                  {onDismiss && (
+                    <button
+                      type="button"
+                      className="home-hub-bubble-act"
+                      onClick={() => onDismiss(item)}
+                      title="Dismiss for this session"
+                    >
+                      Done
+                    </button>
+                  )}
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="home-hub-sidebar-empty">No watch flags right now — use Mass manage to queue team nudges.</p>
+      )}
     </aside>
   );
 }
 
-function HubWatchMobile({ items, hover, onGo, onHover, onLaneFocus }) {
-  if (!items.length) return null;
+function HubWatchMobile({ items, hover, onGo, onDismiss, onHover, onLaneFocus, onOpenMassReminders }) {
   return (
     <div className="home-hub-watch-mobile" aria-label="Areas to watch">
-      {items.map(item => (
-        <button
-          key={item.intentId}
-          type="button"
-          className={"home-hub-bubble home-hub-bubble-watch" + (hover === item.intentId ? " on" : "")}
-          onClick={() => onGo(item)}
-          onMouseEnter={() => {
-            onHover(item.intentId);
-            if (onLaneFocus) onLaneFocus(item.intentId);
-          }}
-          onMouseLeave={() => {
-            onHover(null);
-            if (onLaneFocus) {
-              onLaneFocus((cur) => (cur === item.intentId ? null : cur));
-            }
-          }}
-        >
-          <span className="home-hub-bubble-lane">{item.laneLabel}</span>
-          <span className="home-hub-bubble-text">{item.text}</span>
-        </button>
-      ))}
+      <div className="home-hub-watch-mobile-head">
+        <span className="home-hub-watch-mobile-label">Watch out</span>
+        {typeof onOpenMassReminders === "function" && (
+          <button type="button" className="home-hub-mass-remind-btn home-hub-mass-remind-btn--compact" onClick={onOpenMassReminders}>
+            Mass manage
+          </button>
+        )}
+      </div>
+      {items.length > 0 &&
+        items.map((item) => (
+          <div
+            key={item.intentId}
+            className={"home-hub-bubble home-hub-bubble-watch" + (hover === item.intentId ? " on" : "")}
+            onMouseEnter={() => {
+              onHover(item.intentId);
+              if (onLaneFocus) onLaneFocus(item.intentId);
+            }}
+            onMouseLeave={() => {
+              onHover(null);
+              if (onLaneFocus) {
+                onLaneFocus((cur) => (cur === item.intentId ? null : cur));
+              }
+            }}
+          >
+            <button type="button" className="home-hub-bubble-main" onClick={() => onGo(item)}>
+              <span className="home-hub-bubble-lane">{item.laneLabel}</span>
+              <span className="home-hub-bubble-text">{item.text}</span>
+            </button>
+            <div className="home-hub-bubble-actions">
+              <button type="button" className="home-hub-bubble-act primary" onClick={() => onGo(item)}>
+                Act
+              </button>
+              {onDismiss && (
+                <button type="button" className="home-hub-bubble-act" onClick={() => onDismiss(item)}>
+                  Done
+                </button>
+              )}
+            </div>
+          </div>
+        ))}
     </div>
   );
 }
@@ -5216,7 +6606,7 @@ function HubCard({
         (healthTone ? " health-" + healthTone : "") +
         (isHot ? " is-hot" : "")
       }
-      style={{ "--accent": node.accent }}
+      style={{ "--accent": orbitRingAccent(node.ring) }}
       tabIndex={0}
       onMouseEnter={(e) => { setHover(node.id); trackHover(e); }}
       onMouseMove={trackHover}
@@ -5239,30 +6629,29 @@ function HubCard({
       )}
       <span className="home-hub-card-lane">{LANE_LABELS[node.id]}</span>
       <span className="home-hub-card-step" aria-hidden="true">{node.ring + 1}</span>
-      <div className="home-hub-card-body">
-        <div className="home-hub-card-metric">
-          {summary.split ? (
-            <div className="home-hub-card-stat-split" aria-label={`${summary.grr}, ${summary.nrr}`}>
-              <span className={"home-hub-card-stat-chip " + (summary.grrTone || "fl")}>{summary.grr}</span>
-              <span className={"home-hub-card-stat-chip " + (summary.nrrTone || "fl")}>{summary.nrr}</span>
-            </div>
-          ) : (
+      <div className="home-hub-card-stack">
+        <div className="home-hub-card-body">
+          <div className="home-hub-card-metric">
             <span className="home-hub-card-stat">{summary.value}</span>
-          )}
-          <span className="home-hub-card-stat-label">{summary.label}</span>
+            <span className="home-hub-card-stat-label" title={summary.label}>{summary.label}</span>
+          </div>
+        </div>
+        <div className="home-hub-card-copy">
+          <span className="home-hub-card-action">{node.action}</span>
+        </div>
+        <div className="home-hub-card-foot">
+          <button
+            type="button"
+            className="home-hub-card-go"
+            onClick={(e) => { e.stopPropagation(); onOpen(node); }}
+            onPointerDown={(e) => e.stopPropagation()}
+            aria-label={`Open ${LANE_LABELS[node.id]}`}
+            title={metricsOpen ? "Open lane workspace" : "Open lane for details — metrics drawer"}
+          >
+            Open →
+          </button>
         </div>
       </div>
-      <div className="home-hub-card-copy">
-        <span className="home-hub-card-action">{node.action}</span>
-      </div>
-      <button
-        type="button"
-        className="home-hub-card-go"
-        onClick={(e) => { e.stopPropagation(); onOpen(node); }}
-        aria-label={`Open ${LANE_LABELS[node.id]}`}
-      >
-        Open →
-      </button>
     </div>
   );
 }
@@ -5273,23 +6662,50 @@ function hubNucleusLine(text, max = 48) {
   return t.length <= max ? t : t.slice(0, max - 1) + "…";
 }
 
-/** Circular hub core — navigation anchor (no period / pulse duplication) */
-function HubCenterNucleus({ ringNodes, hover, laneHighlight, watchCallouts }) {
+/** Center hub — opens Orbit Arc (rebuilt control; keeps outer wrap for nucleus layout) */
+function HubNucleusFunnelCta({ onOpenFunnelSheet, compact }) {
+  return (
+    <div className={"home-hub-nucleus-funnel-wrap" + (compact ? " is-compact" : "")}>
+      <button
+        type="button"
+        className={"home-hub-arc-launch" + (compact ? " is-compact" : "")}
+        onClick={onOpenFunnelSheet}
+        aria-label="Open Orbit Arc — all lanes on one screen"
+        title="All lanes · one screen"
+      >
+        <span className="home-hub-arc-launch-icon" aria-hidden="true">◎</span>
+        <span className="home-hub-arc-launch-kicker" aria-hidden="true">Orbit</span>
+        <span className="home-hub-arc-launch-name" aria-hidden="true">Arc</span>
+      </button>
+    </div>
+  );
+}
+
+function HubCenterNucleus({
+  ringNodes,
+  hover,
+  laneHighlight,
+  onOpenFunnelSheet,
+  periodMeta,
+  period,
+  onPeriodChange,
+  snap,
+}) {
   const laneCount = ringNodes?.length ?? ORBIT_LANES;
   const focusId = hover || laneHighlight || null;
   const focusNode = focusId ? ringNodes?.find((n) => n.id === focusId) : null;
   const focusLabel = focusNode ? LANE_LABELS[focusNode.id] : null;
-  const topWatch = (watchCallouts || []).slice(0, 2);
+  const timeframePill = (periodMeta && periodMeta.span) || "";
+  const canEditPeriod = period != null && typeof onPeriodChange === "function";
 
   const ariaParts = [
     "Orbit funnel hub.",
     focusLabel
       ? `Highlighting ${focusLabel}. ${hubNucleusLine(focusNode?.outcome || focusNode?.action, 80)}`
-      : `Marketing through renewals. ${laneCount} lanes on the ring.`,
-    !focusLabel && topWatch.length
-      ? topWatch.map((w) => `${w.laneLabel}: ${w.text}`).join(". ")
-      : "",
-    focusLabel ? "Enter for metrics or click Open." : "Click a lane card or use keys 1 through 9 and 0.",
+      : `${laneCount} lanes on the ring.`,
+    timeframePill ? `Timeframe ${timeframePill}.` : "",
+    focusLabel ? "Enter for lane metrics or open Orbit Arc for all rows." : "Open Orbit Arc or ring cards to explore lanes.",
+    canEditPeriod ? "Timeframe controls are in the arc stack below Orbit Arc." : "",
   ].filter(Boolean);
 
   const ticks = Array.from({ length: ORBIT_LANES }, (_, i) => {
@@ -5301,13 +6717,18 @@ function HubCenterNucleus({ ringNodes, hover, laneHighlight, watchCallouts }) {
     };
   });
 
+  const arcTimeframe =
+    canEditPeriod ? (
+      <HubPeriodSelector variant="arc" period={period} onChange={onPeriodChange} />
+    ) : null;
+
   return (
     <div
       className={"home-hub-nucleus" + (focusLabel ? " is-focused" : "")}
       role="status"
       aria-label={ariaParts.join(" ")}
     >
-      <svg className="home-hub-nucleus-svg" viewBox="0 0 200 200" aria-hidden="true">
+      <svg className="home-hub-nucleus-svg home-hub-nucleus-svg-back" viewBox="0 0 200 200" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
         <g className="home-hub-nucleus-spin">
           <circle className="home-hub-nucleus-orbit" cx="100" cy="100" r="92" />
           {ticks.map((t, i) => (
@@ -5331,29 +6752,21 @@ function HubCenterNucleus({ ringNodes, hover, laneHighlight, watchCallouts }) {
               </span>
             )}
             <p className="home-hub-nucleus-title">{focusLabel}</p>
-            <p className="home-hub-nucleus-outcome">
-              {hubNucleusLine(focusNode.outcome || focusNode.action, 56)}
-            </p>
-            <p className="home-hub-nucleus-cta">Open →</p>
+            <p className="home-hub-nucleus-outcome">{hubNucleusLine(focusNode.outcome || focusNode.action, 72)}</p>
+            <div className="home-hub-nucleus-arc-stack" data-tour="timeframe-arc">
+              <HubNucleusFunnelCta onOpenFunnelSheet={onOpenFunnelSheet} compact />
+              {arcTimeframe}
+            </div>
+            <p className="home-hub-nucleus-hint">Enter lane · Orbit Arc for full funnel</p>
           </>
         ) : (
           <>
-            <p className="home-hub-nucleus-title">Revenue funnel</p>
-            <p className="home-hub-nucleus-meta">
-              {laneCount} lane{laneCount === 1 ? "" : "s"} · clockwise
-            </p>
-            {topWatch.length > 0 ? (
-              <ul className="home-hub-nucleus-watch" aria-label="Top areas to watch">
-                {topWatch.map((w) => (
-                  <li key={w.intentId} title={w.text}>
-                    <span className="home-hub-nucleus-watch-lane">{w.laneLabel}</span>
-                    <span className="home-hub-nucleus-watch-text">{hubNucleusLine(w.text, 44)}</span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="home-hub-nucleus-hint">Click a card · keys 1–9, 0</p>
-            )}
+            <p className="home-hub-nucleus-title home-hub-nucleus-title-spine">Revenue funnel</p>
+            <div className="home-hub-nucleus-arc-stack" data-tour="timeframe-arc">
+              <HubNucleusFunnelCta onOpenFunnelSheet={onOpenFunnelSheet} compact />
+              {arcTimeframe}
+            </div>
+            <p className="home-hub-nucleus-hint">{laneCount} lanes clockwise · ring · Orbit Arc</p>
           </>
         )}
       </div>
@@ -5362,19 +6775,22 @@ function HubCenterNucleus({ ringNodes, hover, laneHighlight, watchCallouts }) {
 }
 
 function HomeHubPage() {
-  const { setRoute, setAlerts, scope, leaveHubToRoute, closeHubOverlay, hubOpen } = window.useApp();
+  const { setRoute, setAlerts, scope, leaveHubToRoute, closeHubOverlay, hubOpen, openPopout } = window.useApp();
   const [hover, setHover] = useState(null);
   const [selectedLane, setSelectedLane] = useState(null);
   const [laneHighlight, setLaneHighlight] = useState(null);
   const [hoverPopover, setHoverPopover] = useState(null);
+  const [watchDone, setWatchDone] = useState(() => loadHubWatchDone());
+  const [metricsHintSeen, setMetricsHintSeen] = useState(() => {
+    try { return localStorage.getItem(HUB_METRICS_HINT_KEY) === "1"; } catch (e) { return false; }
+  });
   const [orbitSize, setOrbitSize] = useState(() => computeOrbitLayout());
+  const [funnelSheetOpen, setFunnelSheetOpen] = useState(false);
+  const [hubMassRemindersOpen, setHubMassRemindersOpen] = useState(false);
   const [preferDash, setPreferDash] = useState(() => {
     try { return localStorage.getItem(HUB_STORAGE_KEY) === "dash"; } catch (e) { return false; }
   });
   const [period, setPeriod] = useState(() => readHubPeriod());
-  const [periodExpanded, setPeriodExpanded] = useState(
-    () => typeof window !== "undefined" && window.innerWidth > 1060,
-  );
   const snap = useHubSnapshot(period);
   const periodMeta = useMemo(() => hubPeriodMeta(period), [period]);
 
@@ -5406,15 +6822,20 @@ function HomeHubPage() {
     };
     update();
     window.addEventListener("resize", onResize);
+    window.addEventListener("app-dock-reserve-sync", onResize);
     return () => {
       clearTimeout(timer);
       window.removeEventListener("resize", onResize);
+      window.removeEventListener("app-dock-reserve-sync", onResize);
     };
-  }, [ringNodes.length]);
+  }, [ringNodes.length, selectedLane?.id]);
 
   const watchCallouts = useMemo(() => buildHubWatchCallouts(snap, ringNodes), [snap, ringNodes]);
-  const hotLaneId = watchCallouts[0]?.intentId || null;
-  const storyline = useMemo(() => buildHubStoryline(snap), [snap]);
+  const visibleWatch = useMemo(
+    () => watchCallouts.filter((w) => !watchDone.has(w.intentId)),
+    [watchCallouts, watchDone]
+  );
+  const hotLaneId = visibleWatch[0]?.intentId || watchCallouts[0]?.intentId || null;
   const orbitFocusId = laneHighlight || (!selectedLane && hover ? hover : null);
 
   useEffect(() => {
@@ -5422,14 +6843,24 @@ function HomeHubPage() {
     syncHubUrl(true, laneHighlight, period);
   }, [hubOpen, laneHighlight, period]);
 
-  /** Neutral orbit on open — do not restore ?lane= from URL or prior session */
+  /** Neutral orbit on open — do not restore ?lane= from URL or prior session; close sheets when hub closes */
   useEffect(() => {
-    if (!hubOpen) return;
-    setLaneHighlight(null);
-    setHover(null);
-    setSelectedLane(null);
-    setHoverPopover(null);
+    if (hubOpen) {
+      setLaneHighlight(null);
+      setHover(null);
+      setSelectedLane(null);
+      setHoverPopover(null);
+      setFunnelSheetOpen(false);
+      setHubMassRemindersOpen(false);
+      return;
+    }
+    setFunnelSheetOpen(false);
+    setHubMassRemindersOpen(false);
   }, [hubOpen]);
+
+  useEffect(() => {
+    if (selectedLane) setHubMassRemindersOpen(false);
+  }, [selectedLane]);
 
   const pick = (node) => {
     if (node.handler === "alerts") {
@@ -5446,14 +6877,35 @@ function HomeHubPage() {
   };
 
   const goCallout = (item) => {
+    if (item.intentId === "alerts" && window.alertSuggestedAction && window.RD?.ALERTS?.length) {
+      const crit = window.RD.ALERTS.find((a) => a.sev === "CRIT") || window.RD.ALERTS[0];
+      const suggested = window.alertSuggestedAction(crit, openPopout, setRoute, setAlerts);
+      if (suggested) {
+        suggested.action();
+        return;
+      }
+    }
     const node = hubNodes.find(n => n.id === item.intentId);
     if (node) pick(node);
+  };
+
+  const dismissWatch = (item) => {
+    setWatchDone((prev) => {
+      const next = new Set(prev);
+      next.add(item.intentId);
+      saveHubWatchDone(next);
+      return next;
+    });
   };
 
   const selectLane = (node) => {
     setHoverPopover(null);
     setSelectedLane(node);
     setLaneHighlight(node.id);
+    if (!metricsHintSeen) {
+      setMetricsHintSeen(true);
+      try { localStorage.setItem(HUB_METRICS_HINT_KEY, "1"); } catch (e) {}
+    }
     try { localStorage.setItem(HUB_LAST_LANE_KEY, node.id); } catch (e) {}
   };
   const clearOrbitFocus = () => {
@@ -5478,6 +6930,16 @@ function HomeHubPage() {
     navigateHubMetric(node, metricId, { leaveHubToRoute, setAlerts, pick });
   };
 
+  const onFunnelMetricClick = (node, metricId) => {
+    setFunnelSheetOpen(false);
+    onMetricClick(node, metricId);
+  };
+
+  const openLaneFromFunnel = (node) => {
+    setFunnelSheetOpen(false);
+    selectLane(node);
+  };
+
   useEffect(() => {
     if (!selectedLane) return;
     const onKey = (e) => { if (e.key === "Escape") closeMetrics(); };
@@ -5490,10 +6952,40 @@ function HomeHubPage() {
       const t = e.target;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
       if (selectedLane) return;
+      if (hubMassRemindersOpen) return;
+
+      if (funnelSheetOpen) {
+        if (e.key >= "1" && e.key <= "9") {
+          const ring = parseInt(e.key, 10) - 1;
+          const node = ringNodes.find((n) => n.ring === ring);
+          if (node) {
+            e.preventDefault();
+            setLaneHighlight(node.id);
+            setHover(node.id);
+          }
+        } else if (e.key === "0") {
+          const node = ringNodes.find((n) => n.ring === 9);
+          if (node) {
+            e.preventDefault();
+            setLaneHighlight(node.id);
+            setHover(node.id);
+          }
+        }
+        return;
+      }
 
       if (e.key >= "1" && e.key <= "9") {
         const ring = parseInt(e.key, 10) - 1;
         const node = ringNodes.find((n) => n.ring === ring);
+        if (node) {
+          e.preventDefault();
+          setLaneHighlight(node.id);
+          setHover(node.id);
+        }
+        return;
+      }
+      if (e.key === "0") {
+        const node = ringNodes.find((n) => n.ring === 9);
         if (node) {
           e.preventDefault();
           setLaneHighlight(node.id);
@@ -5511,14 +7003,21 @@ function HomeHubPage() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [selectedLane, ringNodes, hubNodes, laneHighlight]);
+  }, [selectedLane, funnelSheetOpen, hubMassRemindersOpen, ringNodes, hubNodes, laneHighlight]);
 
   return (
     <div
-      className={"home-hub" + (selectedLane ? " metrics-open" : "") + (orbitFocusId ? " lane-focus" : "")}
+      className={
+        "home-hub"
+        + (selectedLane ? " metrics-open" : "")
+        + (orbitFocusId ? " lane-focus" : "")
+        + (!metricsHintSeen ? " hub-metrics-hint" : "")
+      }
       style={{
         "--hub-pad-top": HUB_TOP_CHROME + "px",
         "--hub-pad-bottom": HUB_BOTTOM_CHROME + "px",
+        "--hub-top-chrome": HUB_TOP_CHROME + "px",
+        "--hub-bottom-chrome": HUB_BOTTOM_CHROME + "px",
       }}
     >
       <div className="home-hub-grain" />
@@ -5531,26 +7030,9 @@ function HomeHubPage() {
           {window.OrbitLogo ? <window.OrbitLogo className="home-hub-logo" size={44} /> : <div className="home-hub-logo" />}
           <div className="home-hub-header-text">
             <h1 className="home-hub-title">Orbit</h1>
-            <p className="home-hub-prompt">Marketing → Renewals · clockwise funnel</p>
-            {storyline && <p className="home-hub-storyline">{storyline}</p>}
           </div>
         </div>
         </header>
-        <div className={"home-hub-period-bar" + (periodExpanded ? " is-expanded" : "")}>
-          <button
-            type="button"
-            className="home-hub-period-collapse-btn"
-            aria-expanded={periodExpanded}
-            aria-controls="home-hub-period-panel"
-            onClick={() => setPeriodExpanded((v) => !v)}
-          >
-            <span className="home-hub-period-collapse-label">Period</span>
-            <span className="home-hub-period-collapse-value">{periodMeta.span}</span>
-          </button>
-          <div id="home-hub-period-panel" className="home-hub-period-panel">
-            <HubPeriodSelector period={period} onChange={onPeriodChange} />
-          </div>
-        </div>
         {snap?.pulse && (
           <HubPulseRail
             pulse={snap.pulse}
@@ -5563,18 +7045,22 @@ function HomeHubPage() {
       {!selectedLane && (
         <>
           <HubWatchSidebar
-            items={watchCallouts}
+            items={visibleWatch}
             hover={hover}
             onGo={goCallout}
+            onDismiss={dismissWatch}
             onHover={setHover}
             onLaneFocus={setLaneHighlight}
+            onOpenMassReminders={() => setHubMassRemindersOpen(true)}
           />
           <HubWatchMobile
-            items={watchCallouts}
+            items={visibleWatch}
             hover={hover}
             onGo={goCallout}
+            onDismiss={dismissWatch}
             onHover={setHover}
             onLaneFocus={setLaneHighlight}
+            onOpenMassReminders={() => setHubMassRemindersOpen(true)}
           />
         </>
       )}
@@ -5602,6 +7088,22 @@ function HomeHubPage() {
         />
       )}
 
+      {funnelSheetOpen && (
+        <HubFunnelSheet
+          open={funnelSheetOpen}
+          onClose={() => setFunnelSheetOpen(false)}
+          ringNodes={ringNodes}
+          snap={snap}
+          onOpenLane={openLaneFromFunnel}
+          onMetricClick={onFunnelMetricClick}
+          highlightLaneId={laneHighlight || selectedLane?.id || null}
+        />
+      )}
+
+      {hubMassRemindersOpen && (
+        <HubMassRemindersModal onClose={() => setHubMassRemindersOpen(false)} />
+      )}
+
       <div className="home-hub-stage">
         <div className="home-hub-canvas-wrap">
           {selectedLane && (
@@ -5614,6 +7116,7 @@ function HomeHubPage() {
           <main className="home-hub-canvas">
           <div
             className="home-hub-orbit"
+            data-tour="hub-orbit"
             style={{
               "--orbit-cy-shift": ORBIT_CY_SHIFT + "px",
               "--orbit-rx": orbitSize.rx + "px",
@@ -5630,26 +7133,35 @@ function HomeHubPage() {
             ringNodes={ringNodes}
             hover={hover}
             laneHighlight={laneHighlight}
-            watchCallouts={watchCallouts}
+            onOpenFunnelSheet={() => {
+              setHubMassRemindersOpen(false);
+              setFunnelSheetOpen(true);
+            }}
+            periodMeta={periodMeta}
+            period={period}
+            onPeriodChange={onPeriodChange}
+            snap={snap}
           />
 
-          {ringNodes.map((node) => {
+          {ringNodes.map((node, orbitIdx) => {
             const pos = slotPosition(node.ring, orbitSize.rx, orbitSize.ry, orbitSize.boxW, orbitSize.boxH);
             const dimmed = orbitFocusId && orbitFocusId !== node.id;
             const focused = orbitFocusId === node.id;
             return (
               <div
                 key={node.id}
+                data-tour={orbitIdx === 0 ? "hub-orbit-node" : undefined}
                 className={"home-hub-orbit-slot" + (dimmed ? " is-dimmed" : "") + (focused ? " is-focused" : "")}
                 style={{
                   left: pos.left,
                   top: pos.top,
+                  zIndex: 2 + node.ring,
                   "--funnel-step": node.ring + 1,
                 }}
               >
                 <HubCard
                   node={node}
-                  onOpen={pick}
+                  onOpen={selectLane}
                   selected={selectedLane?.id === node.id}
                   hover={hover}
                   setHover={setHover}
@@ -5675,7 +7187,7 @@ function HomeHubPage() {
       </div>
 
       <footer className="home-hub-footer home-hub-footer-corner">
-        <p className="home-hub-foot-hint">Keys 1–9, 0 · Enter metrics · hover for peek · click lane for drawer</p>
+        <p className="home-hub-foot-hint">Timeframe updates all lanes · Orbit Arc · Enter opens lane details</p>
         <div className="home-hub-foot-actions">
         <HubFunnelNavButton
           active
@@ -5687,7 +7199,7 @@ function HomeHubPage() {
           }}
           />
           <button type="button" className="home-hub-foot-btn primary" onClick={() => leaveHubToRoute("dash")}>
-            Open full dashboard
+            Dashboard →
           </button>
           <label className="home-hub-pref">
             <input
@@ -5730,18 +7242,15 @@ function HomeHubOverlay() {
 }
 
 function HomeHubFunnelFab() {
-  const { hubOpen, openHubOverlay, closeHubOverlay, scope } = window.useApp();
-  const roleId = scope?.roleId || (window.getRoleId ? window.getRoleId() : "all");
-  if (!window.HubFunnelNavButton) return null;
-  if (window.isTabAllowed && !window.isTabAllowed("home", roleId)) return null;
-
+  const { hubOpen, openHubOverlay, closeHubOverlay } = window.useApp();
   return (
     <div className="home-hub-fab-dock">
       <HubFunnelNavButton
         className="home-hub-funnel-fab"
+        tourAnchor="hub-funnel"
         active={hubOpen}
-        label={false}
-        title={hubOpen ? "Close funnel overview" : "Back to the funnel"}
+        label="Orbit"
+        title={hubOpen ? "Close Orbit funnel" : "Open Orbit — revenue funnel"}
         onClick={() => (hubOpen ? closeHubOverlay() : openHubOverlay())}
       />
     </div>
@@ -5762,8 +7271,13 @@ Object.assign(window, {
   readHubPeriod,
   saveHubPeriod,
   hubPeriodMeta,
+  normalizeHubPeriod,
+  hubPeriodStorageKey,
   HubPeriodSelector,
+  HUB_ANCHOR_YEAR,
   HUB_INTENTS,
+  orbitRingAccent,
+  ORBIT_RING_ACCENTS,
 });
 
 
@@ -6915,7 +8429,7 @@ function DashPage() {
   return (
     <>
       {window.TeamPulse && <window.TeamPulse />}
-      <div className="kpi-strip">
+      <div className="kpi-strip" data-tour="dash-kpis">
         <div className="kpi-cell kpi-drill" onClick={() => openPopout({kind:"drill", preset:"openPipe"})}>
           <div className="k">Pipeline <span className="kpi-drill-chev">↗</span></div>
           <KpiSub>All open deals — your working number for the quarter</KpiSub>
@@ -10763,6 +12277,7 @@ const FEATURE_GROUPS = [
       { key: "featWarRoomAutoplay", label: "War Room auto-rotate", hint: "Slides through top deals every 14 seconds" },
       { key: "featTickerTape", label: "Ticker tape", hint: "Scrolling wins and slips under the KPI row" },
       { key: "featPipelineFocus", label: "Pipeline Focus gauge", hint: "Quarter-by-quarter “what to work on” cards on Dashboard" },
+      { key: "featTelescope", label: "Telescope (Orbit)", hint: "Forward outlook in the hub — bottom-right while Orbit is open; hidden on other screens" },
       { key: "featGuidedTours", label: "Page guide (bottom-right)", hint: "Friendly walkthrough button on every screen" },
       { key: "featFocusMode", label: "Focus mode", hint: "Hides right sidebar for a cleaner canvas" },
       { key: "featReducedMotion", label: "Reduce motion", hint: "Turns off pulses, ticker, and War Room auto-advance" },
@@ -11074,11 +12589,11 @@ const INTEGRATION_CATALOG = [
   },
 ];
 
-const STORAGE_KEY = "rcr_integrations";
+const INTEGRATIONS_STORAGE_KEY = "rcr_integrations";
 
 function loadIntegrations() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(INTEGRATIONS_STORAGE_KEY);
     if (raw) return JSON.parse(raw);
   } catch (e) {}
   const base = {};
@@ -11089,7 +12604,7 @@ function loadIntegrations() {
 }
 
 function saveIntegrations(state) {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+  try { localStorage.setItem(INTEGRATIONS_STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
 }
 
 function IntegrationsSetup() {
@@ -13000,7 +14515,130 @@ Object.assign(window, {
    TERRITORY & CAPACITY — drag accounts between reps, hiring & utilization signals
    ========================================================================= */
 
-const { useState: useStateTP, useMemo: useMemoTP } = React;
+const { useState: useStateTP, useMemo: useMemoTP, useEffect: useEffectTP } = React;
+
+const TERRITORY_SEGMENT_LS_KEY = "rcr_territory_segment_by";
+/** @typedef {"account"|"industry"|"location"|"cohort"} TerritorySegmentBy */
+
+function normalizeTerritorySegmentBy(v) {
+  const x = String(v || "").trim();
+  if (x === "account" || x === "industry" || x === "location" || x === "cohort") return x;
+  return "account";
+}
+
+function readTerritorySegmentByFromLS() {
+  try {
+    return normalizeTerritorySegmentBy(localStorage.getItem(TERRITORY_SEGMENT_LS_KEY));
+  } catch (e) {
+    return "account";
+  }
+}
+
+/** Industry / vertical: account.vertical, optional account.industry, else first deal.vertical */
+function territoryIndustryLabel(RD, a) {
+  const direct = (a && (a.industry || a.vertical)) ? String(a.industry || a.vertical).trim() : "";
+  if (direct) return direct;
+  const deals = RD.dealsForAccount(a.id);
+  const d = deals.find((x) => x.vertical) || deals[0];
+  if (d && d.vertical) return String(d.vertical).trim();
+  return "Unspecified";
+}
+
+/** Region macro: account.region, else first deal.region */
+function territoryLocationLabel(RD, a) {
+  const direct = a && a.region != null && String(a.region).trim() ? String(a.region).trim() : "";
+  if (direct) return direct;
+  const deals = RD.dealsForAccount(a.id);
+  const d = deals.find((x) => x.region) || deals[0];
+  if (d && d.region) return String(d.region).trim();
+  return "Unspecified";
+}
+
+/** Cohort = ENT / MM / SMB (account book segment); fallback from deal.segment */
+function territoryCohortLabel(RD, a) {
+  const s = a && a.segment;
+  if (s === "ENT" || s === "MM" || s === "SMB") return s;
+  const deals = RD.dealsForAccount(a.id);
+  const d = deals.find((x) => x.segment) || deals[0];
+  if (d && d.segment) return String(d.segment);
+  return "Other";
+}
+
+/**
+ * @param {typeof window.RD} RD
+ * @param {*} a
+ * @param {TerritorySegmentBy} mode
+ */
+function territoryGroupLabelForAccount(RD, a, mode) {
+  if (mode === "account") return "";
+  if (mode === "industry") return territoryIndustryLabel(RD, a);
+  if (mode === "location") return territoryLocationLabel(RD, a);
+  return territoryCohortLabel(RD, a);
+}
+
+function accountLoadUnits(a) {
+  return a.segment === "ENT" ? 12 : a.segment === "MM" ? 6 : 2;
+}
+
+/**
+ * @param {typeof window.RD} RD
+ * @param {*} accts
+ * @param {TerritorySegmentBy} mode
+ */
+function buildTerritoryDisplayRows(RD, accts, mode, maxAccounts = 12) {
+  if (!accts.length) return { rows: [], tailHint: "", hiddenAccts: 0 };
+
+  if (mode === "account") {
+    const sorted = accts.slice().sort((x, y) => y.arr - x.arr);
+    const shown = sorted.slice(0, maxAccounts);
+    return {
+      rows: shown.map((a) => ({ kind: "acct", a })),
+      tailHint: sorted.length > maxAccounts ? `+${sorted.length - maxAccounts} more` : "",
+      hiddenAccts: Math.max(0, sorted.length - maxAccounts),
+    };
+  }
+
+  const byLabel = new Map();
+  accts.forEach((a) => {
+    const label = territoryGroupLabelForAccount(RD, a, mode);
+    if (!byLabel.has(label)) byLabel.set(label, []);
+    byLabel.get(label).push(a);
+  });
+  const sections = [];
+  byLabel.forEach((items, label) => {
+    items.sort((x, y) => y.arr - x.arr);
+    const arr = items.reduce((s, x) => s + x.arr, 0);
+    const load = items.reduce((s, x) => s + accountLoadUnits(x), 0);
+    sections.push({ label, items, arr, load });
+  });
+  sections.sort((x, y) => y.arr - x.arr);
+
+  const rows = [];
+  let nAcct = 0;
+  for (const sec of sections) {
+    if (nAcct >= maxAccounts) break;
+    const room = maxAccounts - nAcct;
+    const take = Math.min(sec.items.length, room);
+    if (take === 0) continue;
+    rows.push({ kind: "hdr", label: sec.label, total: sec.items.length, arr: sec.arr, load: sec.load, take });
+    for (let i = 0; i < take; i++) rows.push({ kind: "acct", a: sec.items[i] });
+    nAcct += take;
+  }
+
+  const hiddenAccts = accts.length - nAcct;
+  return {
+    rows,
+    tailHint: hiddenAccts > 0 ? `+${hiddenAccts} more accounts` : "",
+    hiddenAccts,
+  };
+}
+
+function territorySegmentModeLabel(mode) {
+  if (mode === "industry") return "industry (vertical)";
+  if (mode === "location") return "location (region)";
+  if (mode === "cohort") return "cohort (ENT/MM/SMB)";
+  return "account";
+}
 
 function buildTerritoryBaseline(RD) {
   const map = {};
@@ -13065,6 +14703,8 @@ function computeTerritoryOrgRollup(stats, assignments, baseline, RD) {
 function buildTerritoryRecommendations(RD, stats, orgStats, opts) {
   const period = opts?.period;
   const future = period?.isFuture;
+  const segBy = opts?.territorySegmentBy || "account";
+  const segCtx = segBy !== "account" ? ` · books sliced by ${territorySegmentModeLabel(segBy)}` : "";
   const recs = [];
   const reps = RD.REPS;
   const overloaded = reps.filter((r) => (stats[r.id]?.capacityPct || 0) > 110);
@@ -13081,12 +14721,13 @@ function buildTerritoryRecommendations(RD, stats, orgStats, opts) {
     });
     const topSeg = Object.entries(segCounts).sort((a, b) => b[1] - a[1])[0]?.[0] || "MM";
     const hires = Math.min(3, Math.ceil(overloaded.length / 2));
+    const cohortBoost = segBy === "cohort" ? 4 : 0;
     recs.push({
       id: "hire",
       severity: "dn",
       title: future ? `Plan ${hires} ${topSeg} hire${hires > 1 ? "s" : ""} · ${period?.span || "next period"}` : `Hire ${hires} ${topSeg} rep${hires > 1 ? "s" : ""}`,
-      detail: `${overloaded.length} territories >110% · org avg ${Math.round(avgUtil)}% utilization`,
-      score: 90 + overloaded.length,
+      detail: `${overloaded.length} territories >110% · org avg ${Math.round(avgUtil)}% utilization${segCtx}`,
+      score: 90 + overloaded.length + cohortBoost,
     });
   }
 
@@ -13105,6 +14746,8 @@ function buildTerritoryRecommendations(RD, stats, orgStats, opts) {
       detail: `Same pod · ${fromPct}% → ${toPct}% capacity after moving ENT/MM accounts`,
       score: 70 + fromPct - toPct,
       repId: ov.id,
+      targetRepId: target.id,
+      kind: "rebalance",
     });
   });
 
@@ -13149,7 +14792,7 @@ function buildTerritoryRecommendations(RD, stats, orgStats, opts) {
       id: "healthy",
       severity: "up",
       title: "Territory balance looks healthy",
-      detail: `Org avg ${Math.round(avgUtil)}% utilization · drag accounts to model changes`,
+      detail: `Org avg ${Math.round(avgUtil)}% utilization · drag accounts to model changes${segCtx}`,
       score: 10,
     });
   }
@@ -13166,8 +14809,10 @@ function hubTerritoryCapacitySnapshot(RD, period) {
   const org = computeTerritoryOrgRollup(stats, baseline, baseline, RD);
   const meta = period || {};
   let avgUtil = org.avgUtil;
-  if (meta.isFuture) avgUtil *= 1.06;
-  else if (meta.isPast) avgUtil *= 0.94;
+  const yearMult = meta.yearMult ?? 1;
+  if (meta.isFuture) avgUtil *= 1.06 * yearMult;
+  else if (meta.isPast) avgUtil *= 0.94 * yearMult;
+  else avgUtil *= yearMult;
   const recs = buildTerritoryRecommendations(RD, stats, { ...org, avgUtil }, { period: meta });
   const top = recs[0];
   return {
@@ -13182,7 +14827,120 @@ function hubTerritoryCapacitySnapshot(RD, period) {
   };
 }
 
-function TerritoryRecommendations({ recs, onFocusRep }) {
+function suggestRebalanceMoves(RD, assignments, fromRepId, toRepId, maxMoves = 3) {
+  const acctIds = [...(assignments[fromRepId] || [])];
+  const accts = acctIds.map((id) => RD.findAccount(id)).filter(Boolean);
+  accts.sort((a, b) => accountLoadUnits(b) - accountLoadUnits(a) || b.arr - a.arr);
+  return accts.slice(0, maxMoves).map((a) => ({
+    acctId: a.id,
+    acctName: a.name,
+    segment: a.segment,
+    arr: a.arr,
+    fromRepId,
+    toRepId,
+  }));
+}
+
+function applyTerritoryMoves(assignments, moves) {
+  const next = { ...assignments };
+  moves.forEach((m) => {
+    next[m.fromRepId] = (next[m.fromRepId] || []).filter((id) => id !== m.acctId);
+    next[m.toRepId] = [...(next[m.toRepId] || []), m.acctId];
+  });
+  return next;
+}
+
+function exportTerritoryPlanCSV(RD, assignments, stats, territorySegmentBy) {
+  const esc = (v) => `"${String(v).replace(/"/g, '""')}"`;
+  const metaRow = [`# territory_segment_by=${territorySegmentBy}`];
+  const lines = [metaRow];
+
+  if (territorySegmentBy === "account") {
+    const header = ["Rep", "Pod", "segment_mode", "Group", "Accounts", "ARR", "Utilization %", "Projected attainment %"];
+    lines.push(header);
+    RD.REPS.forEach((rep) => {
+      const s = stats[rep.id] || {};
+      lines.push([
+        rep.name,
+        rep.pod,
+        territorySegmentBy,
+        "—",
+        s.count || 0,
+        s.arr || 0,
+        Math.round(s.capacityPct || 0),
+        Math.round((s.projAttainment || 0) * 100),
+      ]);
+    });
+  } else {
+    const header = [
+      "Rep", "Pod", "segment_mode", "Group",
+      "Accounts in group", "ARR in group", "Load units (group)",
+      "Rep utilization %", "Rep projected attainment %",
+    ];
+    lines.push(header);
+    RD.REPS.forEach((rep) => {
+      const s = stats[rep.id] || {};
+      const acctIds = assignments[rep.id] || [];
+      const accts = acctIds.map((id) => RD.findAccount(id)).filter(Boolean);
+      const by = new Map();
+      accts.forEach((a) => {
+        const g = territoryGroupLabelForAccount(RD, a, territorySegmentBy);
+        if (!by.has(g)) by.set(g, []);
+        by.get(g).push(a);
+      });
+      const groups = [...by.entries()].map(([label, items]) => ({
+        label,
+        items,
+        arr: items.reduce((sum, x) => sum + x.arr, 0),
+        load: items.reduce((sum, x) => sum + accountLoadUnits(x), 0),
+      }));
+      groups.sort((a, b) => b.arr - a.arr);
+      if (!groups.length) {
+        lines.push([
+          rep.name,
+          rep.pod,
+          territorySegmentBy,
+          "—",
+          0,
+          0,
+          0,
+          Math.round(s.capacityPct || 0),
+          Math.round((s.projAttainment || 0) * 100),
+        ]);
+      } else {
+        groups.forEach((g) => {
+          lines.push([
+            rep.name,
+            rep.pod,
+            territorySegmentBy,
+            g.label,
+            g.items.length,
+            g.arr,
+            g.load,
+            Math.round(s.capacityPct || 0),
+            Math.round((s.projAttainment || 0) * 100),
+          ]);
+        });
+      }
+    });
+  }
+
+  const csv = lines.map((r) => r.map(esc).join(",")).join("\n");
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "territory-capacity-plan.csv";
+  a.click();
+  URL.revokeObjectURL(url);
+  try {
+    window.dispatchEvent(new CustomEvent("rcr-toast", { detail: { text: "Territory plan exported · " + territorySegmentBy + " view · ready for SFDC import" } }));
+  } catch (e) {}
+}
+
+function TerritoryRecommendations({
+  recs, onFocusRep, previewRecId, previewMoves, onPreviewRebalance, onApplyPreview, onClearPreview,
+}) {
   if (!recs?.length) return null;
   return (
     <div className="tp-recs zone" style={{ marginTop: 0 }}>
@@ -13192,19 +14950,50 @@ function TerritoryRecommendations({ recs, onFocusRep }) {
       </div>
       <ul className="tp-recs-list">
         {recs.map((r) => (
-          <li key={r.id} className={"tp-rec " + (r.severity || "fl")}>
+          <li key={r.id} className={"tp-rec " + (r.severity || "fl") + (previewRecId === r.id ? " tp-rec-previewing" : "")}>
             <div className="tp-rec-main">
               <span className={"tp-rec-dot " + (r.severity || "fl")} aria-hidden="true" />
               <div className="tp-rec-text">
                 <b>{r.title}</b>
                 <span className="dim">{r.detail}</span>
+                {previewRecId === r.id && previewMoves?.length > 0 && (
+                  <ul className="tp-preview-moves">
+                    {previewMoves.map((m) => (
+                      <li key={m.acctId}>
+                        <span className="tp-acct-seg">{m.segment}</span> {m.acctName}
+                        <span className="dim">
+                          {" → "}
+                          {window.RD.REPS.find((rep) => rep.id === m.toRepId)?.name.split(" ")[0]}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
             </div>
-            {r.repId && onFocusRep && (
-              <button type="button" className="tp-rec-go" onClick={() => onFocusRep(r.repId)}>
-                Focus rep ↗
-              </button>
-            )}
+            <div className="tp-rec-actions">
+              {r.kind === "rebalance" && r.targetRepId && onPreviewRebalance && (
+                previewRecId === r.id ? (
+                  <>
+                    <button type="button" className="tp-rec-go primary" onClick={onApplyPreview}>
+                      Apply
+                    </button>
+                    <button type="button" className="tp-rec-go" onClick={onClearPreview}>
+                      Cancel
+                    </button>
+                  </>
+                ) : (
+                  <button type="button" className="tp-rec-go" onClick={() => onPreviewRebalance(r)}>
+                    Preview moves
+                  </button>
+                )
+              )}
+              {r.repId && onFocusRep && (
+                <button type="button" className="tp-rec-go" onClick={() => onFocusRep(r.repId)}>
+                  Focus rep ↗
+                </button>
+              )}
+            </div>
           </li>
         ))}
       </ul>
@@ -13222,9 +15011,28 @@ function TerritoryPlannerPage() {
   const [dragOver, setDragOver] = useStateTP(null);
   const [filter, setFilter] = useStateTP("ALL");
   const [focusRepId, setFocusRepId] = useStateTP(null);
+  const [utilFilter, setUtilFilter] = useStateTP(null);
+  const [previewRecId, setPreviewRecId] = useStateTP(null);
+  const [previewMoves, setPreviewMoves] = useStateTP([]);
+  const [territorySegmentBy, setTerritorySegmentBy] = useStateTP(readTerritorySegmentByFromLS);
+
+  useEffectTP(() => {
+    try {
+      localStorage.setItem(TERRITORY_SEGMENT_LS_KEY, territorySegmentBy);
+    } catch (e) {}
+  }, [territorySegmentBy]);
+
+  const hubPeriod = useMemoTP(
+    () => (window.readHubPeriod ? window.readHubPeriod() : { when: "current", grain: "quarter", year: 2026 }),
+    []
+  );
+  const periodMeta = useMemoTP(
+    () => (window.hubPeriodMeta ? window.hubPeriodMeta(hubPeriod) : {}),
+    [hubPeriod]
+  );
 
   const pods = ["ALL", ...new Set(window.RD.REPS.map((r) => r.pod))];
-  const visibleReps = filter === "ALL"
+  let visibleReps = filter === "ALL"
     ? window.RD.REPS
     : window.RD.REPS.filter((r) => r.pod === filter);
 
@@ -13239,9 +15047,13 @@ function TerritoryPlannerPage() {
   );
 
   const recommendations = useMemoTP(
-    () => buildTerritoryRecommendations(window.RD, stats, orgStats, {}),
-    [stats, orgStats]
+    () => buildTerritoryRecommendations(window.RD, stats, orgStats, { period: periodMeta, territorySegmentBy }),
+    [stats, orgStats, periodMeta, territorySegmentBy]
   );
+
+  if (utilFilter === "overloaded") {
+    visibleReps = visibleReps.filter((r) => (stats[r.id]?.capacityPct || 0) > 110);
+  }
 
   const startDrag = (acctId, fromRepId) => (e) => {
     setDragging({ acctId, fromRepId });
@@ -13268,11 +15080,6 @@ function TerritoryPlannerPage() {
     setDragOver(null);
   };
 
-  const reset = () => {
-    setAssignments(baseline);
-    setFocusRepId(null);
-  };
-
   const onFocusRep = (repId) => {
     const rep = window.RD.REPS.find((r) => r.id === repId);
     if (rep) {
@@ -13287,15 +15094,59 @@ function TerritoryPlannerPage() {
     }
   };
 
+  const reset = () => {
+    setAssignments(baseline);
+    setFocusRepId(null);
+    setUtilFilter(null);
+    setPreviewRecId(null);
+    setPreviewMoves([]);
+  };
+
+  const toggleOverloadedFilter = () => {
+    setUtilFilter((f) => {
+      const next = f === "overloaded" ? null : "overloaded";
+      if (next === "overloaded") {
+        const first = window.RD.REPS.find((r) => (stats[r.id]?.capacityPct || 0) > 110);
+        if (first) onFocusRep(first.id);
+      }
+      return next;
+    });
+  };
+
+  const onPreviewRebalance = (rec) => {
+    const moves = suggestRebalanceMoves(window.RD, assignments, rec.repId, rec.targetRepId);
+    setPreviewRecId(rec.id);
+    setPreviewMoves(moves);
+    onFocusRep(rec.repId);
+  };
+
+  const onApplyPreview = () => {
+    if (!previewMoves.length) return;
+    const n = previewMoves.length;
+    setAssignments((prev) => applyTerritoryMoves(prev, previewMoves));
+    const targetId = previewMoves[0]?.toRepId;
+    setPreviewRecId(null);
+    setPreviewMoves([]);
+    if (targetId) onFocusRep(targetId);
+    try {
+      window.dispatchEvent(new CustomEvent("rcr-toast", { detail: { text: "Territory rebalance applied · " + n + " account(s) moved" } }));
+    } catch (e) {}
+  };
+
+  const onClearPreview = () => {
+    setPreviewRecId(null);
+    setPreviewMoves([]);
+  };
+
   return (
     <>
-      <div className="kpi-strip" style={{ gridTemplateColumns: "repeat(8, 1fr)" }}>
+      <div className="kpi-strip" data-tour="territory-planner" style={{ gridTemplateColumns: "repeat(8, 1fr)" }}>
         <div className="kpi-cell"><div className="k">Reps</div><div className="v">{window.RD.REPS.length}</div></div>
         <div className="kpi-cell"><div className="k">Accounts in plan</div><div className="v">{orgStats.totalAccts}</div></div>
         <div className="kpi-cell">
           <div className="k">Avg utilization</div>
           <div className={"v " + (orgStats.avgUtil > 105 ? "dn" : orgStats.avgUtil < 70 ? "fl" : "up")}>{Math.round(orgStats.avgUtil)}%</div>
-          <div className="d dim">target band 85–100%</div>
+          <div className="d dim">target band 85–100% · {periodMeta.span || "current quarter"}</div>
         </div>
         <div className="kpi-cell">
           <div className="k">Baseline Attainment</div>
@@ -13309,10 +15160,15 @@ function TerritoryPlannerPage() {
             {Math.abs(Math.round((orgStats.projPct - orgStats.baselineAttainment) * 100))}pt vs baseline
           </div>
         </div>
-        <div className="kpi-cell" style={{ cursor: orgStats.overloaded > 0 ? "pointer" : "default" }}>
+        <div
+          className={"kpi-cell" + (orgStats.overloaded > 0 ? " kpi-cell-click" : "") + (utilFilter === "overloaded" ? " kpi-cell-active" : "")}
+          style={{ cursor: orgStats.overloaded > 0 ? "pointer" : "default" }}
+          onClick={() => orgStats.overloaded > 0 && toggleOverloadedFilter()}
+          title={orgStats.overloaded > 0 ? "Filter to overloaded reps (>110% util)" : undefined}
+        >
           <div className="k">Overloaded {orgStats.overloaded > 0 && <span className="problem-dot"></span>}</div>
           <div className={"v " + (orgStats.overloaded > 0 ? "dn" : "up")}>{orgStats.overloaded}</div>
-          <div className="d dim">capacity {">"} 110%</div>
+          <div className="d dim">capacity {">"} 110% {utilFilter === "overloaded" ? "· filter on" : ""}</div>
         </div>
         <div className="kpi-cell">
           <div className="k">Under-utilized</div>
@@ -13328,14 +15184,39 @@ function TerritoryPlannerPage() {
 
       <Tape label="CAPACITY PLANNING"/>
 
-      <TerritoryRecommendations recs={recommendations} onFocusRep={onFocusRep} />
+      <TerritoryRecommendations
+        recs={recommendations}
+        onFocusRep={onFocusRep}
+        previewRecId={previewRecId}
+        previewMoves={previewMoves}
+        onPreviewRebalance={onPreviewRebalance}
+        onApplyPreview={onApplyPreview}
+        onClearPreview={onClearPreview}
+      />
 
-      <div className="chip-row">
+      <div className="chip-row" style={{ flexWrap: "wrap", rowGap: 8 }}>
         <span className="dim" style={{ fontSize: 10, letterSpacing: ".12em", fontWeight: 700, marginRight: 6 }}>POD FILTER</span>
         {pods.map((p) => (
           <Chip key={p} on={filter === p} onClick={() => setFilter(p)}>{p === "ALL" ? "ALL TEAMS" : p.replace("Pod ", "")}</Chip>
         ))}
+        <span className="dim" style={{ fontSize: 10, letterSpacing: ".12em", fontWeight: 700, margin: "0 10px 0 18px" }}>BOOK VIEW</span>
+        {[
+          { id: "account", label: "ACCOUNT" },
+          { id: "industry", label: "INDUSTRY" },
+          { id: "location", label: "LOCATION" },
+          { id: "cohort", label: "COHORT" },
+        ].map((seg) => (
+          <Chip key={seg.id} on={territorySegmentBy === seg.id} onClick={() => setTerritorySegmentBy(seg.id)}>
+            {seg.label}
+          </Chip>
+        ))}
         <span style={{ flex: 1 }}></span>
+        {utilFilter === "overloaded" && (
+          <Chip on onClick={() => setUtilFilter(null)}>OVERLOADED FILTER ✕</Chip>
+        )}
+        <span className="btn" onClick={() => exportTerritoryPlanCSV(window.RD, assignments, stats, territorySegmentBy)} title="Download rep assignments and utilization">
+          EXPORT PLAN ↓
+        </span>
         {orgStats.dirty && (
           <>
             <span style={{ fontSize: 11, color: "var(--accent)", fontWeight: 700, marginRight: 10 }}>● UNSAVED CHANGES</span>
@@ -13350,6 +15231,7 @@ function TerritoryPlannerPage() {
             overloaded: orgStats.overloaded,
             undercap: orgStats.undercap,
             avgUtil: Math.round(orgStats.avgUtil),
+            territorySegmentBy: territorySegmentModeLabel(territorySegmentBy),
             recommendations: recommendations.map((r) => r.title).join("; "),
           });
           setAI(true);
@@ -13358,7 +15240,12 @@ function TerritoryPlannerPage() {
 
       <div className="zone" style={{ marginTop: 0 }}>
         <div className="zone-h">
-          <span>REP TERRITORIES · DRAG ACCOUNTS BETWEEN CARDS</span>
+          <span>
+            REP TERRITORIES · DRAG ACCOUNTS BETWEEN CARDS
+            {territorySegmentBy !== "account" && (
+              <span className="dim"> · grouped by {territorySegmentModeLabel(territorySegmentBy)}</span>
+            )}
+          </span>
           <span className="dim">{visibleReps.length} reps shown</span>
         </div>
         <div className="tp-grid">
@@ -13416,22 +15303,48 @@ function TerritoryPlannerPage() {
                 </div>
                 <div className="tp-accts">
                   {s.accts.length === 0 && <div className="tp-empty">no accounts — drag here</div>}
-                  {s.accts.sort((a, b) => b.arr - a.arr).slice(0, 12).map((a) => (
-                    <div
-                      key={a.id}
-                      className={"tp-acct seg-" + a.segment.toLowerCase()}
-                      draggable
-                      onDragStart={startDrag(a.id, rep.id)}
-                      onDragEnd={() => { setDragging(null); setDragOver(null); }}
-                      onClick={() => openPopout({ kind: "account", id: a.id })}
-                      title="drag to move · click to open"
-                    >
-                      <span className="tp-acct-seg">{a.segment}</span>
-                      <span className="tp-acct-name">{a.name}</span>
-                      <span className="tp-acct-arr mono-num">{window.RD.fmtMoneyShort(a.arr)}</span>
-                    </div>
-                  ))}
-                  {s.accts.length > 12 && <div className="tp-more dim">+{s.accts.length - 12} more</div>}
+                  {(() => {
+                    const view = buildTerritoryDisplayRows(window.RD, s.accts, territorySegmentBy, 12);
+                    return (
+                      <>
+                        {view.rows.map((row, idx) => {
+                          if (row.kind === "hdr") {
+                            const partial = row.take < row.total;
+                            return (
+                              <div key={"hdr-" + rep.id + "-" + row.label + "-" + idx} className="tp-grp-hdr">
+                                <span className="tp-grp-hdr-label">{row.label}</span>
+                                <span className="tp-grp-hdr-meta mono-num">
+                                  {row.take}/{row.total} acct{row.total !== 1 ? "s" : ""}
+                                  {" · "}
+                                  {window.RD.fmtMoneyShort(row.arr)}
+                                  {" · "}
+                                  {row.load} load
+                                  {partial ? " · truncated" : ""}
+                                </span>
+                              </div>
+                            );
+                          }
+                          const a = row.a;
+                          return (
+                            <div
+                              key={a.id}
+                              className={"tp-acct seg-" + String(a.segment || "smb").toLowerCase()}
+                              draggable
+                              onDragStart={startDrag(a.id, rep.id)}
+                              onDragEnd={() => { setDragging(null); setDragOver(null); }}
+                              onClick={() => openPopout({ kind: "account", id: a.id })}
+                              title="drag to move · click to open"
+                            >
+                              <span className="tp-acct-seg">{a.segment || "—"}</span>
+                              <span className="tp-acct-name">{a.name}</span>
+                              <span className="tp-acct-arr mono-num">{window.RD.fmtMoneyShort(a.arr)}</span>
+                            </div>
+                          );
+                        })}
+                        {view.tailHint && <div className="tp-more dim">{view.tailHint}</div>}
+                      </>
+                    );
+                  })()}
                 </div>
               </div>
             );
@@ -13443,7 +15356,7 @@ function TerritoryPlannerPage() {
         <span>● <b>Recommendations</b> update live as you drag accounts or change pods</span>
         <span>● <b>Utilization</b> uses load units: ENT 12 / MM 6 / SMB 2 · target = 100</span>
         <span>● <b>Hiring signals</b> fire when multiple territories exceed 110% with high org average</span>
-        <span>● <b>Reset</b> reverts to current Salesforce-mapped ownership</span>
+        <span>● <b>Book view</b> switches grouping on cards (persisted) · industry uses account vertical; location uses region</span>
       </div>
     </>
   );
@@ -16225,9 +18138,38 @@ Object.assign(window, { TweaksPanelMount });
 
 /* ── launcher-fabs.jsx ── */
 /* =========================================================================
-   CORNER LAUNCHERS — GO · ASK · ALERTS (+ GUIDE in help.jsx)
+   BOTTOM-LEFT LAUNCHERS — LAUNCH (Launchpad) · ASK · ALERTS (+ GUIDE in help.jsx)
    ========================================================================= */
 
+
+function syncAppBottomDockCssVars() {
+  const root = document.documentElement;
+  const left = document.querySelector(".app-bottom-left-dock");
+  const right = document.querySelector(".app-bottom-right-dock");
+  const hLeft = left ? Math.ceil(left.getBoundingClientRect().height) : 0;
+  const hRight = right ? Math.ceil(right.getBoundingClientRect().height) : 0;
+  const h = Math.max(hLeft, hRight, 38);
+  root.style.setProperty("--app-dock-h", `${h}px`);
+  window.dispatchEvent(new Event("app-dock-reserve-sync"));
+}
+
+/** ResizeObserver keeps --app-dock-h in sync when dock pills wrap (narrow viewports). */
+function AppDockReserveSync() {
+  useEffect(() => {
+    const left = document.querySelector(".app-bottom-left-dock");
+    const right = document.querySelector(".app-bottom-right-dock");
+    const ro = new ResizeObserver(() => syncAppBottomDockCssVars());
+    if (left) ro.observe(left);
+    if (right) ro.observe(right);
+    syncAppBottomDockCssVars();
+    window.addEventListener("resize", syncAppBottomDockCssVars);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", syncAppBottomDockCssVars);
+    };
+  }, []);
+  return null;
+}
 
 function useAlertBadgeCount() {
   const [count, setCount] = useState(0);
@@ -16253,12 +18195,13 @@ function GoFab() {
     <button
       type="button"
       className="launcher-fab go-fab"
+      data-tour="launchpad-palette"
       onClick={() => setPalette(true)}
-      title="Go anywhere — ⌘K or /"
-      aria-label="Open command palette"
+      title="Launchpad — search anywhere (⌘K or /)"
+      aria-label="Open Launchpad"
     >
       <span className="launcher-fab-icon" aria-hidden="true">⌘</span>
-      <span className="launcher-fab-label">GO</span>
+      <span className="launcher-fab-label">Launch</span>
     </button>
   );
 }
@@ -16271,6 +18214,7 @@ function AskFab() {
     <button
       type="button"
       className="launcher-fab ask-fab"
+      data-tour="ask-claude"
       onClick={() => setAI(true)}
       title="Ask Claude about this screen — ⌘J"
       aria-label="Open Ask Claude"
@@ -16289,6 +18233,7 @@ function AlertsFab() {
     <button
       type="button"
       className="launcher-fab alerts-fab"
+      data-tour="alerts-inbox"
       onClick={() => setAlerts(true)}
       title={count ? `${count} alert${count !== 1 ? "s" : ""} — press A` : "Open alerts inbox — press A"}
       aria-label={count ? `Open alerts, ${count} critical or total` : "Open alerts inbox"}
@@ -16302,7 +18247,809 @@ function AlertsFab() {
   );
 }
 
-Object.assign(window, { GoFab, AskFab, AlertsFab });
+Object.assign(window, { GoFab, AskFab, AlertsFab, AppDockReserveSync });
+
+
+/* ── telescope.jsx ── */
+/* =========================================================================
+   TELESCOPE — forward-quarter outlook + course corrections (bottom-right)
+   ========================================================================= */
+
+const { createPortal } = window.ReactDOM;
+
+function quarterAfter(q, y) {
+  if (q >= 4) return { q: 1, y: y + 1 };
+  return { q: q + 1, y };
+}
+
+function currentQuarterMeta() {
+  const d = new Date();
+  const m = d.getMonth();
+  const q = Math.floor(m / 3) + 1;
+  const y = d.getFullYear();
+  return { q, y };
+}
+
+function formatQ(meta) {
+  return `Q${meta.q} ${meta.y}`;
+}
+
+function useTelescopeSignals() {
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const bump = () => setTick((t) => t + 1);
+    window.addEventListener("rcr-scoring-change", bump);
+    return () => window.removeEventListener("rcr-scoring-change", bump);
+  }, []);
+  return useMemo(() => {
+    const alerts = window.RD?.ALERTS || [];
+    const crit = alerts.filter((a) => a.sev === "CRIT").length;
+    const warn = alerts.filter((a) => a.sev === "WARN").length;
+    const pz = window.RD?.problemZones || [];
+    const deals = window.RD?.DEALS?.length ?? 0;
+    return { alerts, crit, warn, pzCount: pz.length, deals };
+  }, [tick]);
+}
+
+function buildRecommendations(signals, setRoute, setAlerts) {
+  const out = [];
+  if (signals.crit > 0) {
+    out.push({
+      id: "crit",
+      title: "Stabilize critical risk",
+      body: `${signals.crit} critical alert(s) are skewing the forward quarter. Triage before reforecasting.`,
+      actionLabel: "Open alerts",
+      onAction: () => {
+        setAlerts(true);
+      },
+    });
+  } else if (signals.warn > 2) {
+    out.push({
+      id: "warn",
+      title: "Clear warning backlog",
+      body: `${signals.warn} warnings suggest drift in execution—resolve the top themes this week.`,
+      actionLabel: "Open alerts",
+      onAction: () => setAlerts(true),
+    });
+  }
+  if (signals.pzCount > 0) {
+    out.push({
+      id: "pz",
+      title: "Rebalance problem zones",
+      body: `${signals.pzCount} problem zone(s) on the dashboard—address coverage before pushing pipeline targets.`,
+      actionLabel: "Go to Dashboard",
+      onAction: () => setRoute("dash"),
+    });
+  }
+  out.push({
+    id: "forecast",
+    title: "Pressure-test the forecast",
+    body: "Roll next-quarter assumptions with reps; lock coverage before commit week.",
+    actionLabel: "Open Forecast",
+    onAction: () => setRoute("forecast"),
+  });
+  out.push({
+    id: "renewals",
+    title: "Protect NRR in the next renewal wave",
+    body: "Pull forward success plays for at-risk accounts before the quarter turns.",
+    actionLabel: "Open Renewals",
+    onAction: () => setRoute("renewals"),
+  });
+  if (signals.deals > 0) {
+    out.push({
+      id: "deals",
+      title: "De-risk late-stage commits",
+      body: "Fewer hero deals, more verified next steps—improves quarter+1 predictability.",
+      actionLabel: "Open Deals",
+      onAction: () => setRoute("deals"),
+    });
+  }
+  return out.slice(0, 5);
+}
+
+function TelescopeFab() {
+  const { tweaks, setRoute, setAlerts } = window.useApp();
+  const [open, setOpen] = useState(false);
+  const [pendingAction, setPendingAction] = useState(null);
+  const rootRef = useRef(null);
+  const actionPortalRef = useRef(null);
+  const confirmBtnRef = useRef(null);
+  const signals = useTelescopeSignals();
+
+  const { outlookQ1, outlookQ2, outlookBody } = useMemo(() => {
+    const cur = currentQuarterMeta();
+    const q1 = quarterAfter(cur.q, cur.y);
+    const q2 = quarterAfter(q1.q, q1.y);
+    const tail =
+      signals.crit > 0
+        ? "Critical alerts are the dominant drag on confidence—clearing them lifts the baseline outlook."
+        : signals.warn > 0
+          ? "Warnings are manageable but widen forecast bands for the next two quarters."
+          : "No critical noise in the alert stream—outlook follows current pipeline and retention momentum.";
+    const body = `From today’s snapshot, the baseline path points to ${formatQ(q1)} holding if execution stays steady, with ${formatQ(
+      q2,
+    )} sensitive to coverage and renewal timing. ${tail}`;
+    return { outlookQ1: formatQ(q1), outlookQ2: formatQ(q2), outlookBody: body };
+  }, [signals.crit, signals.warn]);
+
+  const recs = useMemo(
+    () => buildRecommendations(signals, setRoute, setAlerts),
+    [signals, setRoute, setAlerts],
+  );
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (e) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      if (pendingAction) setPendingAction(null);
+      else setOpen(false);
+    };
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
+  }, [open, pendingAction]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onMouseDown = (e) => {
+      if (rootRef.current?.contains(e.target)) return;
+      if (actionPortalRef.current?.contains(e.target)) return;
+      setOpen(false);
+    };
+    document.addEventListener("mousedown", onMouseDown, true);
+    return () => document.removeEventListener("mousedown", onMouseDown, true);
+  }, [open]);
+
+  useEffect(() => {
+    if (!pendingAction) return undefined;
+    const t = window.requestAnimationFrame(() => {
+      confirmBtnRef.current?.focus();
+    });
+    return () => window.cancelAnimationFrame(t);
+  }, [pendingAction]);
+
+  const openActionGate = (gate) => {
+    setPendingAction({
+      id: gate.id,
+      title: gate.title,
+      body: gate.body,
+      confirmLabel: gate.confirmLabel,
+      run: gate.run,
+    });
+  };
+
+  const cancelPending = () => setPendingAction(null);
+
+  const confirmPending = () => {
+    if (!pendingAction) return;
+    try {
+      pendingAction.run();
+    } finally {
+      setPendingAction(null);
+      setOpen(false);
+    }
+  };
+
+  const actionPortal =
+    open &&
+    pendingAction &&
+    typeof document !== "undefined" &&
+    createPortal(
+      <div className="telescope-action-portal" ref={actionPortalRef}>
+        <div
+          className="telescope-action-scrim"
+          role="presentation"
+          aria-hidden="true"
+          onMouseDown={(e) => {
+            e.preventDefault();
+            cancelPending();
+          }}
+        />
+        <div
+          className="telescope-action-pop"
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="telescope-action-title"
+          aria-describedby="telescope-action-body"
+        >
+          <p className="telescope-action-eyebrow">Telescope</p>
+          <h3 id="telescope-action-title" className="telescope-action-title">
+            {pendingAction.title}
+          </h3>
+          <p id="telescope-action-body" className="telescope-action-body">
+            {pendingAction.body}
+          </p>
+          <div className="telescope-action-actions">
+            <button type="button" className="telescope-action-secondary" onClick={cancelPending}>
+              Cancel
+            </button>
+            <button ref={confirmBtnRef} type="button" className="telescope-action-primary" onClick={confirmPending}>
+              {pendingAction.confirmLabel}
+            </button>
+          </div>
+        </div>
+      </div>,
+      document.body,
+    );
+
+  if (tweaks.featTelescope === false) return null;
+
+  return (
+    <div className="telescope-root" ref={rootRef}>
+      <div className="telescope-fab-wrap">
+        <span className="telescope-fab-halo" aria-hidden="true" />
+        <span className="telescope-fab-halo telescope-fab-halo--delay" aria-hidden="true" />
+        <button
+          type="button"
+          className={"launcher-fab telescope-fab" + (open ? " open" : "")}
+          data-tour="telescope"
+          onClick={() => setOpen((o) => !o)}
+          title={open ? "Close Telescope" : "Telescope — forward quarters and course corrections"}
+          aria-label={open ? "Close Telescope" : "Open Telescope — forward outlook"}
+          aria-expanded={open}
+        >
+          <span className="telescope-fab-inner">
+            <span className="launcher-fab-icon telescope-fab-glyph" aria-hidden="true">
+              ◉
+            </span>
+            <span className="telescope-fab-copy">
+              <span className="launcher-fab-label telescope-fab-title">{open ? "Close" : "Telescope"}</span>
+              {!open && <span className="telescope-fab-kicker">Forward outlook</span>}
+            </span>
+          </span>
+          {!open && signals.crit > 0 && (
+            <span className="launcher-fab-badge" aria-hidden="true">
+              {signals.crit > 99 ? "99+" : signals.crit}
+            </span>
+          )}
+        </button>
+      </div>
+      {open && (
+        <div
+          className="telescope-panel"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="telescope-title"
+        >
+          <div className="telescope-panel-h">
+            <div className="telescope-panel-h-text">
+              <span className="telescope-eyebrow">Forward outlook</span>
+              <h2 id="telescope-title" className="telescope-title">
+                Telescope
+              </h2>
+            </div>
+            <button type="button" className="telescope-close" onClick={() => setOpen(false)}>
+              Esc
+            </button>
+          </div>
+          <div className="telescope-section">
+            <h4>Next quarters</h4>
+            <p className="telescope-outlook">
+              <strong>
+                {outlookQ1} → {outlookQ2}
+              </strong>
+              <br />
+              {outlookBody}
+            </p>
+          </div>
+          <div className="telescope-section">
+            <h4>Course corrections</h4>
+            <ul className="telescope-recs">
+              {recs.map((r) => (
+                <li key={r.id} className="telescope-rec">
+                  <span className="telescope-rec-k">{r.title}</span>
+                  <span className="telescope-rec-v">{r.body}</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openActionGate({
+                        id: r.id,
+                        title: r.title,
+                        body: r.body,
+                        confirmLabel: r.actionLabel,
+                        run: r.onAction,
+                      })
+                    }
+                  >
+                    {r.actionLabel}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="telescope-section">
+            <h4>Related tools</h4>
+            <div className="telescope-tools">
+              <button
+                type="button"
+                onClick={() =>
+                  openActionGate({
+                    id: "tool-forecast",
+                    title: "Open Forecast",
+                    body: "Leave Telescope and jump to the Forecast workspace.",
+                    confirmLabel: "Go to Forecast",
+                    run: () => setRoute("forecast"),
+                  })
+                }
+              >
+                Forecast
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  openActionGate({
+                    id: "tool-tmachine",
+                    title: "Open Time Machine",
+                    body: "Leave Telescope and open Time Machine for scenario replays.",
+                    confirmLabel: "Open Time Machine",
+                    run: () => setRoute("tmachine"),
+                  })
+                }
+              >
+                Time Machine
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  openActionGate({
+                    id: "tool-snapshot",
+                    title: "Open Snapshots",
+                    body: "Leave Telescope and browse saved snapshots.",
+                    confirmLabel: "Open Snapshots",
+                    run: () => setRoute("snapshot"),
+                  })
+                }
+              >
+                Snapshots
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {actionPortal}
+    </div>
+  );
+}
+
+Object.assign(window, { TelescopeFab });
+
+
+/* ── guided-tour.jsx ── */
+/* =========================================================================
+   MULTI-STEP GUIDED TOUR — spotlight, keyboard nav, route-aware steps
+   Start: GUIDE popover, or window.startGuidedTour()
+   Done key: bump version in GUIDED_TOUR_DONE_KEY when steps change materially.
+   ========================================================================= */
+
+const {
+  useState: useStateGT,
+  useEffect: useEffectGT,
+  useLayoutEffect: useLayoutEffectGT,
+  useCallback: useCallbackGT,
+  useRef: useRefGT,
+  useMemo: useMemoGT,
+} = React;
+
+const GUIDED_TOUR_DONE_KEY = "rcr_guided_tour_v3_done";
+
+const GUIDED_TOUR_STEPS_RAW = [
+  {
+    id: "top-bar",
+    title: "Workspace tabs",
+    body: "Switch major areas from here—Dashboard, Pipeline, Forecast, People, and more. Click a group head to jump to its default tab, or open the caret to pick a specific screen.",
+    targetSelector: '[data-tour="top-bar"]',
+    ensureView: "any",
+    placement: "bottom",
+  },
+  {
+    id: "launchpad",
+    title: "Launchpad",
+    body: "Press ⌘K (or tap ⌘ LAUNCH on the dock) to open this palette. Use ⌘⇧M anytime for Mass manage. Search deals, accounts, or reps; jump to a view; or queue manager check-ins on red flags.",
+    targetSelector: '[data-tour="launchpad-palette"]',
+    ensureView: "any",
+    placement: "top",
+  },
+  {
+    id: "ask",
+    title: "ASK — Claude",
+    body: "Open the AI bar with ⌘J or ASK when you want drafting, summarization, or a second opinion on the screen you are looking at. It uses the current route as context.",
+    targetSelector: '[data-tour="ask-claude"]',
+    ensureView: "any",
+    placement: "top",
+    requiresAsk: true,
+  },
+  {
+    id: "alerts",
+    title: "ALERTS inbox",
+    body: "Critical and warning items land here. The pill shows a count when something needs eyes—click to triage without losing your place.",
+    targetSelector: '[data-tour="alerts-inbox"]',
+    ensureView: "any",
+    placement: "top",
+  },
+  {
+    id: "intro",
+    title: "INTRO",
+    body: "Replay the cinematic product intro anytime—useful for onboarding a teammate or refreshing how Orbit ties scoring, alerts, and War Room together.",
+    targetSelector: '[data-tour="intro"]',
+    ensureView: "any",
+    placement: "top",
+  },
+  {
+    id: "hub-funnel",
+    title: "Funnel / hub",
+    body: "Open the intent wheel—the clockwise snapshot from marketing through renewals. This is your home for timeframe, pulse, and jumping into a lane.",
+    targetSelector: '[data-tour="hub-funnel"]',
+    ensureView: "hub",
+    placement: "top",
+  },
+  {
+    id: "hub-orbit",
+    title: "Intent wheel",
+    body: "Each card is a stage of the revenue engine. Hover for a quick read; click a card to open lane metrics.",
+    targetSelector: '[data-tour="hub-orbit"]',
+    ensureView: "hub",
+    placement: "bottom",
+  },
+  {
+    id: "hub-node",
+    title: "A hub lane",
+    body: "Lanes summarize health for that part of the funnel. Open one when you want the drill-down metrics panel—then step through KPIs tied to that slice of the business.",
+    targetSelector: '[data-tour="hub-orbit-node"]',
+    ensureView: "hub",
+    placement: "bottom",
+  },
+  {
+    id: "timeframe",
+    title: "Timeframe",
+    body: "Set Period, Length, and Pace in the center arc—this choice ripples through every lane and the pulse rail.",
+    targetSelector: '[data-tour="timeframe-arc"]',
+    ensureView: "hub",
+    placement: "bottom",
+  },
+  {
+    id: "hub-watch",
+    title: "Watch rail",
+    body: "When watch items exist, they stack here for fast action. Click one to jump straight to the lane or issue—great for a daily stand-up or pipeline review opener.",
+    targetSelector: '[data-tour="hub-watch-rail"]',
+    ensureView: "hub",
+    placement: "left",
+  },
+  {
+    id: "right-rail",
+    title: "Right sidebar",
+    body: "Quick launch tiles, critical alerts, this-week closes, and watch-list previews stay pinned here so you can drill without leaving your current screen.",
+    targetSelector: '[data-tour="right-sidebar"]',
+    ensureView: "dash",
+    placement: "left",
+    requiresSidebar: true,
+  },
+  {
+    id: "dash-kpis",
+    title: "Dashboard KPIs",
+    body: "Your morning scoreboard row—pipeline, commit, cycle, and problem zones. Look for ↗ on a metric to open the underlying drill; start here before deeper tabs.",
+    targetSelector: '[data-tour="dash-kpis"]',
+    ensureView: "dash",
+    placement: "bottom",
+  },
+  {
+    id: "territory",
+    title: "Territory & capacity",
+    body: "Plan account ownership and utilization: drag accounts between reps, watch overload signals, and export a plan when you are ready to hand changes back to CRM.",
+    targetSelector: '[data-tour="territory-planner"]',
+    ensureView: "territory",
+    placement: "bottom",
+  },
+];
+
+function filterTourSteps(tweaks) {
+  return GUIDED_TOUR_STEPS_RAW.filter((s) => {
+    if (s.requiresAsk && tweaks && tweaks.featAskClaude === false) return false;
+    if (s.requiresSidebar && tweaks && tweaks.showSidebar === false) return false;
+    return true;
+  });
+}
+
+function dispatchTourState() {
+  try {
+    window.dispatchEvent(new Event("rcr-guided-tour-state"));
+  } catch (e) {}
+}
+
+function markTourDone() {
+  try {
+    localStorage.setItem(GUIDED_TOUR_DONE_KEY, "1");
+  } catch (e) {}
+  dispatchTourState();
+}
+
+function applyEnsureView(view, ctx) {
+  const { hubOpen, setRoute, leaveHubToRoute, openHubOverlay } = ctx;
+  if (view === "any") return;
+  if (view === "hub") {
+    if (!hubOpen) {
+      if (openHubOverlay) openHubOverlay();
+      else setRoute("home");
+    }
+    return;
+  }
+  if (view === "dash") {
+    if (hubOpen) leaveHubToRoute("dash");
+    else setRoute("dash");
+    return;
+  }
+  if (view === "territory") {
+    if (hubOpen) leaveHubToRoute("territory");
+    else setRoute("territory");
+  }
+}
+
+function SpotlightMask({ rect, pad }) {
+  if (!rect) return null;
+  const x = rect.left - pad;
+  const y = rect.top - pad;
+  const w = rect.width + pad * 2;
+  const h = rect.height + pad * 2;
+  const dim = "rgba(6,8,12,.78)";
+  const z = 2147483640;
+  const ringZ = z + 1;
+  return (
+    <>
+      <div className="guided-tour-shade" style={{ position: "fixed", left: 0, top: 0, right: 0, height: Math.max(0, y), background: dim, zIndex: z }} aria-hidden />
+      <div className="guided-tour-shade" style={{ position: "fixed", left: 0, top: y, width: Math.max(0, x), height: Math.max(0, h), background: dim, zIndex: z }} aria-hidden />
+      <div
+        className="guided-tour-shade"
+        style={{ position: "fixed", left: x + w, top: y, right: 0, height: Math.max(0, h), background: dim, zIndex: z }}
+        aria-hidden
+      />
+      <div className="guided-tour-shade" style={{ position: "fixed", left: 0, top: y + h, right: 0, bottom: 0, background: dim, zIndex: z }} aria-hidden />
+      <div
+        className="guided-tour-spotlight-ring"
+        style={{
+          position: "fixed",
+          left: x,
+          top: y,
+          width: Math.max(0, w),
+          height: Math.max(0, h),
+          zIndex: ringZ,
+          pointerEvents: "none",
+        }}
+        aria-hidden
+      />
+    </>
+  );
+}
+
+function GuidedTourHost() {
+  const {
+    route,
+    hubOpen,
+    setRoute,
+    leaveHubToRoute,
+    openHubOverlay,
+    setPalette,
+    setAlerts,
+    setAI,
+    tweaks,
+  } = window.useApp();
+
+  if (!tweaks || tweaks.featGuidedTours === false) return null;
+
+  const steps = useMemoGT(() => filterTourSteps(tweaks), [tweaks.featAskClaude, tweaks.showSidebar]);
+  const [active, setActive] = useStateGT(false);
+  const [stepIndex, setStepIndex] = useStateGT(0);
+  const [rect, setRect] = useStateGT(null);
+  const [tooltipPos, setTooltipPos] = useStateGT({ left: 16, top: 16 });
+  const tooltipRef = useRefGT(null);
+  const pendingNavRef = useRefGT(null);
+
+  const closeModals = useCallbackGT(() => {
+    try {
+      setPalette(false);
+      setAlerts(false);
+      if (setAI && tweaks.featAskClaude !== false) setAI(false);
+    } catch (e) {}
+  }, [setPalette, setAlerts, setAI, tweaks.featAskClaude]);
+
+  useEffectGT(() => {
+    const onStart = (ev) => {
+      closeModals();
+      setStepIndex(ev && ev.detail && typeof ev.detail.fromStep === "number" ? ev.detail.fromStep : 0);
+      setActive(true);
+    };
+    window.addEventListener("rcr-guided-tour-start", onStart);
+    return () => window.removeEventListener("rcr-guided-tour-start", onStart);
+  }, [closeModals]);
+
+  const ctx = { hubOpen, setRoute, leaveHubToRoute, openHubOverlay };
+
+  useEffectGT(() => {
+    if (!active) return undefined;
+    const step = steps[stepIndex];
+    if (!step) return undefined;
+    pendingNavRef.current = window.setTimeout(() => {
+      applyEnsureView(step.ensureView, ctx);
+    }, 0);
+    const measureT = window.setTimeout(() => {
+      const pad = 12;
+      const el = document.querySelector(step.targetSelector);
+      if (el) {
+        try {
+          el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "auto" });
+        } catch (e) {}
+        const r = el.getBoundingClientRect();
+        setRect({ left: r.left, top: r.top, width: r.width, height: r.height, pad });
+      } else {
+        setRect(null);
+      }
+    }, step.ensureView !== "any" ? 520 : 120);
+
+    return () => {
+      clearTimeout(pendingNavRef.current);
+      clearTimeout(measureT);
+    };
+  }, [active, stepIndex, route, hubOpen, steps]);
+
+  useLayoutEffectGT(() => {
+    if (!active) return;
+    const step = steps[stepIndex];
+    if (!step) return;
+    const el = document.querySelector(step.targetSelector);
+    let r = null;
+    if (el) {
+      r = el.getBoundingClientRect();
+      setRect({ left: r.left, top: r.top, width: r.width, height: r.height, pad: 12 });
+    }
+    const tip = tooltipRef.current;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const tw = tip ? tip.offsetWidth : 320;
+    const th = tip ? tip.offsetHeight : 180;
+    const margin = 14;
+    const placement = step.placement || "bottom";
+    let left = margin;
+    let top = margin;
+
+    if (el && r && r.width > 0 && r.height > 0) {
+      if (placement === "bottom") {
+        left = Math.min(vw - tw - margin, Math.max(margin, r.left + r.width / 2 - tw / 2));
+        top = Math.min(vh - th - margin, r.bottom + margin + 8);
+      } else if (placement === "top") {
+        left = Math.min(vw - tw - margin, Math.max(margin, r.left + r.width / 2 - tw / 2));
+        top = Math.max(margin, r.top - th - margin - 8);
+      } else if (placement === "right") {
+        left = Math.min(vw - tw - margin, r.right + margin + 8);
+        top = Math.min(vh - th - margin, Math.max(margin, r.top + r.height / 2 - th / 2));
+      } else if (placement === "left") {
+        left = Math.max(margin, r.left - tw - margin - 8);
+        top = Math.min(vh - th - margin, Math.max(margin, r.top + r.height / 2 - th / 2));
+      }
+    } else {
+      left = Math.max(margin, (vw - tw) / 2);
+      top = Math.max(margin, (vh - th) / 2);
+    }
+    setTooltipPos({ left, top });
+  }, [active, stepIndex, rect, steps]);
+
+  useEffectGT(() => {
+    if (!active) return undefined;
+    const onResize = () => {
+      const step = steps[stepIndex];
+      if (!step) return;
+      const el = document.querySelector(step.targetSelector);
+      if (el) {
+        const r = el.getBoundingClientRect();
+        setRect({ left: r.left, top: r.top, width: r.width, height: r.height, pad: 12 });
+      }
+    };
+    window.addEventListener("resize", onResize);
+    window.addEventListener("scroll", onResize, true);
+    return () => {
+      window.removeEventListener("resize", onResize);
+      window.removeEventListener("scroll", onResize, true);
+    };
+  }, [active, stepIndex, steps]);
+
+  useEffectGT(() => {
+    if (!active) return undefined;
+    const onKey = (e) => {
+      if (e.key !== "Escape") return;
+      const t = e.target;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (window.confirm("End the guided tour?")) {
+        setActive(false);
+        setRect(null);
+        markTourDone();
+      }
+    };
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
+  }, [active]);
+
+  const endTour = (markDone) => {
+    setActive(false);
+    setRect(null);
+    if (markDone) markTourDone();
+    else dispatchTourState();
+  };
+
+  const onNext = () => {
+    if (stepIndex >= steps.length - 1) endTour(true);
+    else setStepIndex((i) => i + 1);
+  };
+
+  const onBack = () => {
+    setStepIndex((i) => Math.max(0, i - 1));
+  };
+
+  const onSkip = () => {
+    if (window.confirm("Skip the rest of this tour? You can start it again anytime from GUIDE.")) endTour(true);
+  };
+
+  if (!active) return null;
+
+  const step = steps[stepIndex];
+  if (!step) {
+    endTour(true);
+    return null;
+  }
+
+  const pad = rect && rect.pad != null ? rect.pad : 12;
+  const geoRect = rect ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height } : null;
+
+  return (
+    <div className="guided-tour-root" role="presentation">
+      <SpotlightMask rect={geoRect} pad={pad} />
+      <div
+        ref={tooltipRef}
+        className="guided-tour-tooltip"
+        role="dialog"
+        aria-modal="true"
+        aria-label={"Tour: " + step.title}
+        style={{ left: tooltipPos.left, top: tooltipPos.top }}
+      >
+        <div className="guided-tour-tooltip-h">
+          <span className="guided-tour-eyebrow">GUIDED TOUR</span>
+          <span className="guided-tour-step-num">
+            {stepIndex + 1} / {steps.length}
+          </span>
+        </div>
+        <div className="guided-tour-title">{step.title}</div>
+        <p className="guided-tour-body">{step.body}</p>
+        {!document.querySelector(step.targetSelector) && (
+          <p className="guided-tour-missing">This highlight is not visible right now (try expanding a panel or enabling the right sidebar in Settings).</p>
+        )}
+        <div className="guided-tour-actions">
+          <button type="button" className="guided-tour-btn" onClick={onSkip}>
+            Skip tour
+          </button>
+          <div className="guided-tour-actions-mid">
+            <button type="button" className="guided-tour-btn" onClick={onBack} disabled={stepIndex === 0}>
+              Back
+            </button>
+            <button type="button" className="guided-tour-btn primary" onClick={onNext}>
+              {stepIndex >= steps.length - 1 ? "Done" : "Next"}
+            </button>
+          </div>
+        </div>
+        <p className="guided-tour-hint">Esc asks to end the tour</p>
+      </div>
+    </div>
+  );
+}
+
+function startGuidedTour(opts) {
+  window.dispatchEvent(
+    new CustomEvent("rcr-guided-tour-start", { detail: { fromStep: (opts && opts.fromStep) || 0 } })
+  );
+}
+
+Object.assign(window, {
+  GuidedTourHost,
+  startGuidedTour,
+  GUIDED_TOUR_DONE_KEY,
+});
 
 
 /* ── help.jsx ── */
@@ -16346,15 +19093,15 @@ const TOURS = {
   home: [
     { target: ".home-hub-orbit", title: "Intent wheel",
       what: "Clockwise from top: Marketing → SDR activity → pipeline gen → deals → forecast → closed won → coaching → capacity → alerts → renewals.",
-      how: "The center nucleus shows days left (or forecast/booked for other periods). WHEN and SPAN live in the left rail; watch flags sit on the right.",
-      click: "Click any card to jump straight to that workspace. Keys 1–9 and 0 highlight lanes." },
-    { target: ".app-bottom-left-dock, .app-bottom-right-dock", title: "Corner launchers",
-      what: "Bottom-left: ▶ INTRO replays the product film; ◎ opens the funnel ring. Bottom-right: ⌘ GO (command palette), ✦ ASK (Claude), ! ALERTS (inbox), ? GUIDE (page help).",
-      how: "These follow you on every screen — no hunting through menus. ALERTS shows a badge when items need attention.",
-      click: "Try ⌘K for GO, ⌘J for ASK, or tap INTRO anytime to re-watch the launch scenes (including hub and launchers)." },
+      how: "The center stacks Orbit Arc with inline timeframe controls (Period, Length, Pace). Watch flags sit on the right; pulse summarizes the active window on the left.",
+      click: "Click any card to jump straight to that workspace, or open Orbit Arc from the center for all lanes at once." },
+    { target: ".app-bottom-left-dock", title: "Bottom-left launchers",
+      what: "One row on the bottom-left: ▶ INTRO · ◎ funnel · ⌘ LAUNCH · ✦ ASK · ! ALERTS · ? GUIDE — same on every screen.",
+      how: "These follow you everywhere — no hunting through menus. ALERTS shows a badge when items need attention.",
+      click: "Try ⌘K or tap ⌘ LAUNCH for Launchpad, ⌘J for ASK, or tap INTRO anytime to re-watch the launch scenes (including hub and launchers)." },
     { target: ".home-hub-footer", title: "Footer shortcuts",
-      what: "Open the full dashboard or choose your default start screen.",
-      how: "Check “Start on dashboard next time” if you prefer the classic dense overview as your entry point.",
+      what: "Jump to the dashboard or set your default start screen.",
+      how: "Use Act on watch items for the fastest path. Check “Start on dashboard next time” if you prefer the classic overview.",
       click: "You can always return here via the Home tab or press g then u." },
   ],
   dash: [
@@ -16636,6 +19383,14 @@ const GROUPS_MAP = {
   settings: "Settings", admin: "Admin"
 };
 
+function isGuidedTourDone() {
+  try {
+    return localStorage.getItem(window.GUIDED_TOUR_DONE_KEY || "rcr_guided_tour_v3_done") === "1";
+  } catch (e) {
+    return false;
+  }
+}
+
 function IntroFab() {
   const { tweaks } = window.useApp();
   if (tweaks.featGuidedTours === false) return null;
@@ -16648,6 +19403,7 @@ function IntroFab() {
     <button
       type="button"
       className="intro-fab"
+      data-tour="intro"
       onClick={startProductIntro}
       title="Product intro — full cinematic walkthrough (~60s)"
       aria-label="Play product intro"
@@ -16663,6 +19419,7 @@ function HelpButton() {
   if (tweaks.featGuidedTours === false) return null;
   const [open, setOpen] = useStateH(false);
   const [step, setStep] = useStateH(0);
+  const [showGuidedTourDot, setShowGuidedTourDot] = useStateH(() => !isGuidedTourDone());
 
   const pageName = GROUPS_MAP[route] || "This page";
   const pageIntro = PAGE_INTROS[route] || "Tips for using this screen.";
@@ -16682,6 +19439,13 @@ function HelpButton() {
       }
     } catch (e) {}
   }, [route, tweaks.featMorningBriefing]);
+
+  // Sync GUIDE notification dot when guided tour completes / resets
+  useEffectH(() => {
+    const sync = () => setShowGuidedTourDot(!isGuidedTourDone());
+    window.addEventListener("rcr-guided-tour-state", sync);
+    return () => window.removeEventListener("rcr-guided-tour-state", sync);
+  }, []);
 
   // Listen for external "start tour" trigger
   useEffectH(() => {
@@ -16712,11 +19476,17 @@ function HelpButton() {
     if (window.playLaunchIntro) window.playLaunchIntro();
   };
 
+  const startGuidedProductTour = () => {
+    setOpen(false);
+    if (window.startGuidedTour) window.startGuidedTour();
+  };
+
   return (
     <>
       <button
         type="button"
         className={"help-fab" + (open ? " open" : "")}
+        data-tour="guide"
         onClick={() => setOpen(o => !o)}
         title={open ? "Close page guide" : "Open page guide — plain-English help for this screen"}
         aria-label={open ? "Close guide" : "Open guide"}
@@ -16727,6 +19497,9 @@ function HelpButton() {
           <>
             <span className="help-fab-icon" aria-hidden="true">?</span>
             <span className="help-fab-label">GUIDE</span>
+            {showGuidedTourDot && (
+              <span className="help-fab-badge help-fab-badge-dot" title="Guided tour available" aria-hidden />
+            )}
           </>
         )}
       </button>
@@ -16745,6 +19518,13 @@ function HelpButton() {
               ▶ PRODUCT INTRO
             </button>
             <span className="help-intro-meta">10-scene walkthrough · scoring, pulse, deals, alerts, War Room</span>
+          </div>
+
+          <div className="help-guided-tour-row">
+            <button type="button" className="help-guided-tour-start" onClick={startGuidedProductTour}>
+              ◎ START GUIDED TOUR
+            </button>
+            <span className="help-guided-tour-meta">Spotlight walkthrough of chrome, launchers, hub, dashboard, and territory</span>
           </div>
 
           <div className="help-title">{cur.title}</div>
@@ -16846,7 +19626,7 @@ function RightSidebar() {
   const closingCt = closingThisWeek.length;
 
   return (
-    <aside className="rcr-sidebar">
+    <aside className="rcr-sidebar" data-tour="right-sidebar">
       <div className="rcr-side-h">
         <span>QUICK LAUNCH</span>
         <span className="dim" style={{fontWeight:600, letterSpacing:0}}>press {String.fromCharCode(0x2318)}K</span>

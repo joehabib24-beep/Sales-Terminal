@@ -1,8 +1,37 @@
 /* =========================================================================
-   CORNER LAUNCHERS — GO · ASK · ALERTS (+ GUIDE in help.jsx)
+   BOTTOM-LEFT LAUNCHERS — LAUNCH (Launchpad) · ASK · ALERTS (+ GUIDE in help.jsx)
    ========================================================================= */
 
 const { useState, useEffect } = React;
+
+function syncAppBottomDockCssVars() {
+  const root = document.documentElement;
+  const left = document.querySelector(".app-bottom-left-dock");
+  const right = document.querySelector(".app-bottom-right-dock");
+  const hLeft = left ? Math.ceil(left.getBoundingClientRect().height) : 0;
+  const hRight = right ? Math.ceil(right.getBoundingClientRect().height) : 0;
+  const h = Math.max(hLeft, hRight, 38);
+  root.style.setProperty("--app-dock-h", `${h}px`);
+  window.dispatchEvent(new Event("app-dock-reserve-sync"));
+}
+
+/** ResizeObserver keeps --app-dock-h in sync when dock pills wrap (narrow viewports). */
+function AppDockReserveSync() {
+  useEffect(() => {
+    const left = document.querySelector(".app-bottom-left-dock");
+    const right = document.querySelector(".app-bottom-right-dock");
+    const ro = new ResizeObserver(() => syncAppBottomDockCssVars());
+    if (left) ro.observe(left);
+    if (right) ro.observe(right);
+    syncAppBottomDockCssVars();
+    window.addEventListener("resize", syncAppBottomDockCssVars);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", syncAppBottomDockCssVars);
+    };
+  }, []);
+  return null;
+}
 
 function useAlertBadgeCount() {
   const [count, setCount] = useState(0);
@@ -28,12 +57,13 @@ function GoFab() {
     <button
       type="button"
       className="launcher-fab go-fab"
+      data-tour="launchpad-palette"
       onClick={() => setPalette(true)}
-      title="Go anywhere — ⌘K or /"
-      aria-label="Open command palette"
+      title="Launchpad — search anywhere (⌘K or /)"
+      aria-label="Open Launchpad"
     >
       <span className="launcher-fab-icon" aria-hidden="true">⌘</span>
-      <span className="launcher-fab-label">GO</span>
+      <span className="launcher-fab-label">Launch</span>
     </button>
   );
 }
@@ -46,6 +76,7 @@ function AskFab() {
     <button
       type="button"
       className="launcher-fab ask-fab"
+      data-tour="ask-claude"
       onClick={() => setAI(true)}
       title="Ask Claude about this screen — ⌘J"
       aria-label="Open Ask Claude"
@@ -64,6 +95,7 @@ function AlertsFab() {
     <button
       type="button"
       className="launcher-fab alerts-fab"
+      data-tour="alerts-inbox"
       onClick={() => setAlerts(true)}
       title={count ? `${count} alert${count !== 1 ? "s" : ""} — press A` : "Open alerts inbox — press A"}
       aria-label={count ? `Open alerts, ${count} critical or total` : "Open alerts inbox"}
@@ -77,4 +109,4 @@ function AlertsFab() {
   );
 }
 
-Object.assign(window, { GoFab, AskFab, AlertsFab });
+Object.assign(window, { GoFab, AskFab, AlertsFab, AppDockReserveSync });

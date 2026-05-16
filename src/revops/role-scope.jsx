@@ -7,7 +7,7 @@ const ROLE_VIEWS = [
     id: "cro",
     label: "CRO / Exec",
     short: "Exec",
-    routes: ["home", "dash", "forecast", "warroom", "snapshot", "tmachine", "renewreview", "renewals"],
+    routes: ["home", "dash", "forecast", "warroom", "snapshot", "tmachine", "renewreview", "renewals", "territory"],
     hint: "Company roll-ups — all teams",
     requiresPersona: false,
     scopeMode: "all",

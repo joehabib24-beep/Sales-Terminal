@@ -1,0 +1,593 @@
+/* =========================================================================
+   TELESCOPE — bottom-right forward outlook + course corrections
+   ========================================================================= */
+
+.telescope-root {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  pointer-events: auto;
+  overflow: visible;
+  filter: drop-shadow(0 14px 36px rgba(0, 0, 0, 0.42));
+}
+
+.telescope-fab-wrap {
+  position: relative;
+  z-index: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  overflow: visible;
+}
+
+.telescope-fab-halo {
+  position: absolute;
+  inset: -20px -22px -20px -22px;
+  border-radius: 999px;
+  pointer-events: none;
+  z-index: 0;
+  background:
+    radial-gradient(ellipse 72% 80% at 50% 45%, rgba(125, 211, 252, 0.38) 0%, transparent 62%),
+    radial-gradient(ellipse 100% 100% at 50% 50%, transparent 52%, rgba(56, 189, 248, 0.14) 70%, transparent 72%);
+  opacity: 0.95;
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, #7dd3fc 42%, transparent),
+    0 0 32px rgba(56, 189, 248, 0.35),
+    0 0 64px rgba(125, 211, 252, 0.12);
+}
+
+.telescope-fab-halo--delay {
+  inset: -28px -30px -28px -30px;
+  opacity: 0.55;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, #7dd3fc 22%, transparent),
+    0 0 48px rgba(125, 211, 252, 0.22);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .telescope-fab-halo {
+    animation: telescopeHaloPulse 2.4s ease-in-out infinite;
+  }
+  .telescope-fab-halo--delay {
+    animation: telescopeHaloPulse 2.4s ease-in-out infinite;
+    animation-delay: 0.45s;
+  }
+}
+
+@keyframes telescopeHaloPulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.85;
+  }
+  50% {
+    transform: scale(1.04);
+    opacity: 1;
+  }
+}
+
+body[data-reduced-motion="on"] .telescope-fab-halo,
+body[data-reduced-motion="on"] .telescope-fab-halo--delay {
+  animation: none;
+}
+
+.telescope-fab-wrap .telescope-fab.telescope-fab {
+  position: relative;
+  z-index: 1;
+}
+
+.telescope-fab.telescope-fab {
+  position: relative;
+  min-width: min(212px, 100%);
+  width: max-content;
+  max-width: 100%;
+  min-height: 54px;
+  height: auto;
+  padding: 12px 22px 12px 14px;
+  border-radius: 16px;
+  gap: 10px;
+  border-color: color-mix(in srgb, #7dd3fc 48%, rgba(255, 255, 255, 0.14));
+  box-shadow:
+    var(--dock-pill-shadow),
+    0 0 24px rgba(125, 211, 252, 0.18),
+    0 0 0 1px color-mix(in srgb, #7dd3fc 28%, transparent);
+}
+
+.telescope-fab-inner {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  text-align: left;
+}
+
+.telescope-fab-glyph {
+  font-size: 24px !important;
+  line-height: 1 !important;
+  flex-shrink: 0;
+}
+
+.telescope-fab-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.telescope-fab-title {
+  text-transform: none;
+  font-size: 14px;
+  font-weight: 850;
+  letter-spacing: -0.02em;
+  line-height: 1.12;
+}
+
+.telescope-fab-kicker {
+  font-size: 9px;
+  font-weight: 750;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, #bae6fd 82%, rgba(255, 255, 255, 0.35));
+  line-height: 1.2;
+}
+
+.telescope-fab.telescope-fab:hover {
+  border-color: color-mix(in srgb, #7dd3fc 55%, rgba(255, 255, 255, 0.14));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .telescope-fab.telescope-fab:not(.open) {
+    animation: telescopeFabAttn 2.8s ease-in-out infinite;
+  }
+}
+
+@keyframes telescopeFabAttn {
+  0%,
+  100% {
+    box-shadow:
+      var(--dock-pill-shadow),
+      0 0 22px rgba(125, 211, 252, 0.16);
+  }
+  50% {
+    box-shadow:
+      var(--dock-pill-shadow),
+      0 0 40px rgba(125, 211, 252, 0.38),
+      0 0 0 2px color-mix(in srgb, #7dd3fc 42%, transparent);
+  }
+}
+
+body[data-reduced-motion="on"] .telescope-fab.telescope-fab:not(.open) {
+  animation: none;
+}
+
+.telescope-fab.open {
+  background: color-mix(in srgb, #7dd3fc 18%, rgba(12, 14, 20, 0.96));
+  color: #bae6fd;
+  border-color: color-mix(in srgb, #7dd3fc 48%, transparent);
+}
+
+.telescope-panel {
+  position: fixed;
+  right: 18px;
+  bottom: calc(var(--app-dock-bottom-offset) + var(--app-dock-h, 38px) + 10px);
+  width: min(420px, calc(100vw - 36px));
+  max-height: min(520px, calc(100vh - var(--app-dock-reserve, 120px) - 80px));
+  overflow: auto;
+  z-index: 1260;
+  box-sizing: border-box;
+  border-radius: 12px;
+  border: 1px solid rgba(125, 211, 252, 0.35);
+  background: linear-gradient(165deg, rgba(18, 26, 38, 0.98) 0%, rgba(8, 11, 18, 0.99) 55%);
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.55) inset,
+    0 20px 56px rgba(0, 0, 0, 0.65),
+    0 0 48px rgba(125, 211, 252, 0.1);
+  color: #f4f7fb;
+  animation: telescopePopIn 0.22s ease;
+}
+
+body[data-hub-overlay="open"] .telescope-panel,
+body[data-hub-overlay="closing"] .telescope-panel {
+  z-index: 13150;
+}
+
+/* Full-viewport action gate (course corrections + related tools) */
+.telescope-action-portal {
+  position: fixed;
+  inset: 0;
+  z-index: 1272;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding:
+    max(16px, env(safe-area-inset-top, 0px))
+    max(12px, env(safe-area-inset-right, 0px))
+    max(16px, env(safe-area-inset-bottom, 0px))
+    max(12px, env(safe-area-inset-left, 0px));
+  box-sizing: border-box;
+  pointer-events: auto;
+}
+
+body[data-hub-overlay="open"] .telescope-action-portal,
+body[data-hub-overlay="closing"] .telescope-action-portal {
+  z-index: 13180;
+}
+
+.telescope-action-scrim {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+  background: rgba(4, 7, 12, 0.55);
+  backdrop-filter: blur(18px) saturate(1.15);
+  -webkit-backdrop-filter: blur(18px) saturate(1.15);
+}
+
+.telescope-action-pop {
+  position: relative;
+  z-index: 1;
+  width: min(420px, 100%);
+  max-height: min(420px, 88dvh);
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 18px 20px 16px;
+  border-radius: 16px;
+  border: 1px solid rgba(125, 211, 252, 0.38);
+  background: linear-gradient(165deg, rgba(16, 22, 34, 0.98) 0%, rgba(6, 9, 14, 0.99) 55%);
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.55) inset,
+    0 28px 72px rgba(0, 0, 0, 0.62),
+    0 0 56px rgba(125, 211, 252, 0.12);
+  color: #f4f7fb;
+  animation: telescopeActionPop 0.28s cubic-bezier(0.16, 1, 0.28, 1);
+}
+
+@keyframes telescopeActionPop {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .telescope-action-pop {
+    animation: none;
+  }
+}
+
+.telescope-action-eyebrow {
+  margin: 0 0 6px;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(125, 211, 252, 0.88);
+}
+
+.telescope-action-title {
+  margin: 0 0 10px;
+  font-size: 18px;
+  font-weight: 850;
+  letter-spacing: -0.03em;
+  line-height: 1.18;
+  color: #fff;
+}
+
+.telescope-action-body {
+  margin: 0 0 18px;
+  font-size: 13px;
+  line-height: 1.55;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.telescope-action-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.telescope-action-secondary {
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(0, 0, 0, 0.35);
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.telescope-action-secondary:hover,
+.telescope-action-secondary:focus-visible {
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #fff;
+  outline: none;
+}
+
+.telescope-action-primary {
+  margin: 0;
+  padding: 9px 16px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, #7dd3fc 55%, rgba(255, 255, 255, 0.12));
+  background: color-mix(in srgb, #7dd3fc 22%, rgba(0, 0, 0, 0.4));
+  color: #e0f2fe;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.telescope-action-primary:hover,
+.telescope-action-primary:focus-visible {
+  border-color: color-mix(in srgb, #7dd3fc 72%, transparent);
+  background: color-mix(in srgb, #7dd3fc 30%, rgba(0, 0, 0, 0.35));
+  outline: none;
+}
+
+@keyframes telescopePopIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.telescope-panel-h {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px 10px;
+  border-bottom: 1px solid rgba(125, 211, 252, 0.18);
+  background: rgba(125, 211, 252, 0.06);
+}
+
+.telescope-panel-h-text {
+  min-width: 0;
+}
+
+.telescope-eyebrow {
+  display: block;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(125, 211, 252, 0.85);
+  margin-bottom: 4px;
+}
+
+.telescope-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 850;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  color: #fff;
+}
+
+.telescope-close {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(0, 0, 0, 0.35);
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.telescope-close:hover,
+.telescope-close:focus-visible {
+  border-color: rgba(125, 211, 252, 0.45);
+  color: #fff;
+  outline: none;
+}
+
+.telescope-section {
+  padding: 12px 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.telescope-section:last-child {
+  border-bottom: none;
+}
+
+.telescope-section h4 {
+  margin: 0 0 8px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.telescope-outlook {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.telescope-recs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.telescope-rec {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(0, 0, 0, 0.22);
+}
+
+.telescope-rec-k {
+  font-size: 11px;
+  font-weight: 800;
+  color: #fff;
+  letter-spacing: -0.01em;
+}
+
+.telescope-rec-v {
+  font-size: 11px;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.telescope-rec button {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, rgba(255, 255, 255, 0.1));
+  background: color-mix(in srgb, var(--accent) 12%, rgba(0, 0, 0, 0.35));
+  color: color-mix(in srgb, var(--accent) 88%, #fff);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.telescope-rec button:hover,
+.telescope-rec button:focus-visible {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  outline: none;
+}
+
+.telescope-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.telescope-tools button {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.telescope-tools button:hover,
+.telescope-tools button:focus-visible {
+  border-color: rgba(125, 211, 252, 0.4);
+  outline: none;
+}
+
+body[data-paper="on"] .telescope-panel {
+  background: rgba(255, 255, 255, 0.98);
+  border-color: rgba(3, 105, 161, 0.22);
+  color: #0f172a;
+  box-shadow: 0 16px 44px rgba(0, 0, 0, 0.12);
+}
+
+body[data-paper="on"] .telescope-title {
+  color: #0f172a;
+}
+
+body[data-paper="on"] .telescope-eyebrow {
+  color: rgba(3, 105, 161, 0.85);
+}
+
+body[data-paper="on"] .telescope-outlook,
+body[data-paper="on"] .telescope-rec-v {
+  color: rgba(15, 23, 42, 0.65);
+}
+
+body[data-paper="on"] .telescope-section h4 {
+  color: rgba(15, 23, 42, 0.45);
+}
+
+body[data-paper="on"] .telescope-rec {
+  background: rgba(3, 105, 161, 0.05);
+  border-color: rgba(0, 0, 0, 0.08);
+}
+
+body[data-paper="on"] .telescope-rec-k {
+  color: #0f172a;
+}
+
+body[data-paper="on"] .telescope-fab-kicker {
+  color: rgba(61, 52, 40, 0.72);
+}
+
+body[data-paper="on"] .telescope-fab-title {
+  color: #3d3428;
+}
+
+body[data-paper="on"] .telescope-fab-halo {
+  box-shadow:
+    0 0 0 2px rgba(3, 105, 161, 0.28),
+    0 0 28px rgba(3, 105, 161, 0.18);
+  background:
+    radial-gradient(ellipse 72% 80% at 50% 45%, rgba(3, 105, 161, 0.2) 0%, transparent 62%),
+    radial-gradient(ellipse 100% 100% at 50% 50%, transparent 52%, rgba(3, 105, 161, 0.08) 70%, transparent 72%);
+}
+
+body[data-paper="on"] .telescope-action-scrim {
+  background: rgba(248, 250, 252, 0.72);
+  backdrop-filter: blur(16px) saturate(1.05);
+  -webkit-backdrop-filter: blur(16px) saturate(1.05);
+}
+
+body[data-paper="on"] .telescope-action-pop {
+  background: rgba(255, 255, 255, 0.98);
+  border-color: rgba(3, 105, 161, 0.22);
+  color: #0f172a;
+  box-shadow: 0 20px 56px rgba(0, 0, 0, 0.12);
+}
+
+body[data-paper="on"] .telescope-action-eyebrow {
+  color: rgba(3, 105, 161, 0.85);
+}
+
+body[data-paper="on"] .telescope-action-title {
+  color: #0f172a;
+}
+
+body[data-paper="on"] .telescope-action-body {
+  color: rgba(15, 23, 42, 0.68);
+}
+
+body[data-paper="on"] .telescope-action-secondary {
+  background: rgba(15, 23, 42, 0.04);
+  border-color: rgba(15, 23, 42, 0.12);
+  color: rgba(15, 23, 42, 0.82);
+}
+
+body[data-paper="on"] .telescope-action-primary {
+  border-color: rgba(3, 105, 161, 0.35);
+  background: rgba(3, 105, 161, 0.1);
+  color: #0c4a6e;
+}

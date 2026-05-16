@@ -77,11 +77,11 @@ const INTEGRATION_CATALOG = [
   },
 ];
 
-const STORAGE_KEY = "rcr_integrations";
+const INTEGRATIONS_STORAGE_KEY = "rcr_integrations";
 
 function loadIntegrations() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(INTEGRATIONS_STORAGE_KEY);
     if (raw) return JSON.parse(raw);
   } catch (e) {}
   const base = {};
@@ -92,7 +92,7 @@ function loadIntegrations() {
 }
 
 function saveIntegrations(state) {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+  try { localStorage.setItem(INTEGRATIONS_STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
 }
 
 function IntegrationsSetup() {

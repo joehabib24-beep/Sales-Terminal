@@ -23,6 +23,14 @@
   --magenta:#f0abfc;
   --grid:rgba(125,211,252,.06);
 
+  /* Fixed bottom-left launcher dock — height synced by AppDockReserveSync (launcher-fabs.jsx) */
+  --app-dock-safe: 12px;
+  --app-dock-h: 38px;
+  /* Keep docks above the status bar (.status is 24px) so footer shortcuts stay visible */
+  --term-status-h: 24px;
+  --app-dock-bottom-offset: calc(max(40px, env(safe-area-inset-bottom, 0px)) + var(--term-status-h));
+  --app-dock-reserve: calc(var(--app-dock-bottom-offset) + var(--app-dock-h) + var(--app-dock-safe));
+
   --b1:#a78bfa; --b2:#7dd3fc; --b3:#5eead4; --b4:#ffb547; --b5:#fb923c; --b6:#f0abfc;
   --ring-over:#7DFF9E;
   --chart-track:var(--hair-2);
@@ -89,11 +97,50 @@ body {
 
 /* Layout shell ============================================================ */
 .term {
-  display:grid;
-  grid-template-rows: 32px auto auto 1fr 24px;
-  height:100vh;
+  display: grid;
+  grid-template-columns: 1fr;
+  /* Chrome stack · main · optional right rail · status — matches src/main.jsx (no tape row) */
+  grid-template-rows: auto minmax(0, 1fr) auto minmax(24px, auto);
+  height: 100vh;
+  min-height: 0;
 }
-.term[data-tape="off"] { grid-template-rows: 32px auto 1fr 24px; }
+
+.term > .term-top {
+  grid-row: 1;
+  grid-column: 1;
+  min-width: 0;
+}
+
+.term > .app-main-scroll {
+  grid-row: 2;
+  grid-column: 1;
+  min-height: 0;
+}
+
+.term > aside.rcr-sidebar {
+  grid-row: 3;
+  grid-column: 1;
+  min-height: 0;
+}
+
+.term > .status {
+  grid-row: 4;
+  grid-column: 1;
+  min-height: 24px;
+  max-height: 24px;
+  box-sizing: border-box;
+}
+
+.term[data-tape="off"] {
+  grid-template-rows: auto minmax(0, 1fr) auto minmax(24px, auto);
+}
+
+/* Top chrome stack (bar + optional scope banner) */
+.term-top {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
 
 /* Top bar ================================================================= */
 .bar {
@@ -396,11 +443,64 @@ body[data-paper="on"] .modal-back, body[data-paper="on"] .popout-back {
   margin:14vh auto 0;
   width:min(720px, 92vw);
   height:fit-content;
+  max-height: 82vh;
   background:var(--panel);
   border:1px solid var(--hair-3);
   box-shadow: 0 30px 80px rgba(0,0,0,.55), 0 0 0 1px var(--hair-2);
   display:flex; flex-direction:column;
   font-family:var(--font-stack);
+  overflow: hidden;
+}
+.palette-launchpad-strip {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 8px 14px 10px;
+  border-bottom: 1px solid var(--hair-2);
+  background: linear-gradient(90deg, rgba(255,181,71,.1), transparent);
+  flex-shrink: 0;
+}
+.palette-launchpad-strip-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.palette-launchpad-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.palette-launchpad-btn {
+  font: inherit;
+  cursor: pointer;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, rgba(255,255,255,.12));
+  background: color-mix(in srgb, var(--accent) 14%, rgba(12,14,20,.92));
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.palette-launchpad-btn:hover {
+  border-color: color-mix(in srgb, var(--accent) 65%, rgba(255,255,255,.2));
+  background: color-mix(in srgb, var(--accent) 22%, rgba(12,14,20,.94));
+}
+.palette-launchpad-kicker {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.palette-launchpad-meta {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--dim);
 }
 .palette-bar {
   display:flex; align-items:center;
@@ -419,7 +519,7 @@ body[data-paper="on"] .modal-back, body[data-paper="on"] .popout-back {
 }
 .palette-bar input::placeholder { color:var(--dim); }
 .palette-hint { color:var(--dim); font-size:10px; letter-spacing:.1em; text-transform:uppercase; }
-.palette-list { max-height:55vh; overflow-y:auto; }
+.palette-list { flex: 1; min-height: 0; max-height:55vh; overflow-y:auto; }
 .palette-item {
   display:grid; grid-template-columns: 60px 1fr auto;
   align-items:center; gap:12px;
@@ -439,6 +539,7 @@ body[data-paper="on"] .modal-back, body[data-paper="on"] .popout-back {
 .palette-kind.k-VIEW { color:var(--accent); }
 .palette-kind.k-NAV  { color:var(--muted); }
 .palette-kind.k-ACT  { color:var(--yellow); }
+.palette-kind.k-PROB { color: var(--red); }
 .palette-label {
   color:var(--text); font-size:12px; font-weight:600;
   overflow:hidden; text-overflow:ellipsis; white-space:nowrap;

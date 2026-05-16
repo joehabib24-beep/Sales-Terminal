@@ -215,7 +215,9 @@ function TeamPulse() {
     const commits = window.RD.DEALS.filter(d => d.forecast === "Commit" && !d.stage.startsWith("Closed"));
     const commitAmt = commits.reduce((s, d) => s + d.amount, 0);
     const atRisk = window.RD.DEALS.filter(d => window.isStalledDeal && window.isStalledDeal(d)).length;
-    const priorities = buildTeamPriorities(scope);
+    const priorities = buildTeamPriorities(scope).filter((p) => {
+      try { return localStorage.getItem("rcr_pulse_done_" + p.kind + "_" + p.id) !== "1"; } catch (e) { return true; }
+    });
     const health = buildTeamHealthLine(pz, cfg);
     const critAlerts = (window.RD.ALERTS || []).filter(a => a.sev === "CRIT").length;
     return { pz, closing, commitAmt, atRisk, cold: pz.coldReps || 0, priorities, health, critAlerts };
@@ -266,19 +268,35 @@ function TeamPulse() {
             <div className="team-priority-list">
               <div className="team-priority-h">Do these first</div>
               {pulse.priorities.map((p, i) => (
-                <button
-                  key={p.kind + "-" + p.id + "-" + i}
-                  type="button"
-                  className={"team-priority-row tone-" + p.tone}
-                  onClick={() => priorityClick(p, openPopout, setRoute)}
-                >
-                  <span className="team-pri">{p.pri}</span>
-                  <span className="team-priority-body">
-                    <span className="team-priority-title">{p.title}</span>
-                    <span className="team-priority-insight">{p.insight}</span>
-                  </span>
-                  <span className="team-priority-action">{p.action} →</span>
-                </button>
+                <div key={p.kind + "-" + p.id + "-" + i} className={"team-priority-row tone-" + p.tone}>
+                  <button
+                    type="button"
+                    className="team-priority-main"
+                    onClick={() => priorityClick(p, openPopout, setRoute)}
+                  >
+                    <span className="team-pri">{p.pri}</span>
+                    <span className="team-priority-body">
+                      <span className="team-priority-title">{p.title}</span>
+                      <span className="team-priority-insight">{p.insight}</span>
+                    </span>
+                  </button>
+                  <div className="team-priority-actions">
+                    <button type="button" className="team-priority-act primary" onClick={() => priorityClick(p, openPopout, setRoute)}>
+                      Act
+                    </button>
+                    <button
+                      type="button"
+                      className="team-priority-act"
+                      onClick={() => {
+                        try { localStorage.setItem("rcr_pulse_done_" + p.kind + "_" + p.id, "1"); } catch (e) {}
+                        setTick((t) => t + 1);
+                      }}
+                      title="Dismiss for now"
+                    >
+                      Done
+                    </button>
+                  </div>
+                </div>
               ))}
             </div>
           )}

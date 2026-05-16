@@ -43,7 +43,7 @@ function RightSidebar() {
   const closingCt = closingThisWeek.length;
 
   return (
-    <aside className="rcr-sidebar">
+    <aside className="rcr-sidebar" data-tour="right-sidebar">
       <div className="rcr-side-h">
         <span>QUICK LAUNCH</span>
         <span className="dim" style={{fontWeight:600, letterSpacing:0}}>press {String.fromCharCode(0x2318)}K</span>

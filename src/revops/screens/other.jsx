@@ -531,7 +531,7 @@ function DashPage() {
   return (
     <>
       {window.TeamPulse && <window.TeamPulse />}
-      <div className="kpi-strip">
+      <div className="kpi-strip" data-tour="dash-kpis">
         <div className="kpi-cell kpi-drill" onClick={() => openPopout({kind:"drill", preset:"openPipe"})}>
           <div className="k">Pipeline <span className="kpi-drill-chev">↗</span></div>
           <KpiSub>All open deals — your working number for the quarter</KpiSub>

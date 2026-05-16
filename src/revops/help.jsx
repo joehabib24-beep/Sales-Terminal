@@ -38,15 +38,15 @@ const TOURS = {
   home: [
     { target: ".home-hub-orbit", title: "Intent wheel",
       what: "Clockwise from top: Marketing → SDR activity → pipeline gen → deals → forecast → closed won → coaching → capacity → alerts → renewals.",
-      how: "The center nucleus shows days left (or forecast/booked for other periods). WHEN and SPAN live in the left rail; watch flags sit on the right.",
-      click: "Click any card to jump straight to that workspace. Keys 1–9 and 0 highlight lanes." },
-    { target: ".app-bottom-left-dock, .app-bottom-right-dock", title: "Corner launchers",
-      what: "Bottom-left: ▶ INTRO replays the product film; ◎ opens the funnel ring. Bottom-right: ⌘ GO (command palette), ✦ ASK (Claude), ! ALERTS (inbox), ? GUIDE (page help).",
-      how: "These follow you on every screen — no hunting through menus. ALERTS shows a badge when items need attention.",
-      click: "Try ⌘K for GO, ⌘J for ASK, or tap INTRO anytime to re-watch the launch scenes (including hub and launchers)." },
+      how: "The center stacks Orbit Arc with inline timeframe controls (Period, Length, Pace). Watch flags sit on the right; pulse summarizes the active window on the left.",
+      click: "Click any card to jump straight to that workspace, or open Orbit Arc from the center for all lanes at once." },
+    { target: ".app-bottom-left-dock", title: "Bottom-left launchers",
+      what: "One row on the bottom-left: ▶ INTRO · ◎ funnel · ⌘ LAUNCH · ✦ ASK · ! ALERTS · ? GUIDE — same on every screen.",
+      how: "These follow you everywhere — no hunting through menus. ALERTS shows a badge when items need attention.",
+      click: "Try ⌘K or tap ⌘ LAUNCH for Launchpad, ⌘J for ASK, or tap INTRO anytime to re-watch the launch scenes (including hub and launchers)." },
     { target: ".home-hub-footer", title: "Footer shortcuts",
-      what: "Open the full dashboard or choose your default start screen.",
-      how: "Check “Start on dashboard next time” if you prefer the classic dense overview as your entry point.",
+      what: "Jump to the dashboard or set your default start screen.",
+      how: "Use Act on watch items for the fastest path. Check “Start on dashboard next time” if you prefer the classic overview.",
       click: "You can always return here via the Home tab or press g then u." },
   ],
   dash: [
@@ -328,6 +328,14 @@ const GROUPS_MAP = {
   settings: "Settings", admin: "Admin"
 };
 
+function isGuidedTourDone() {
+  try {
+    return localStorage.getItem(window.GUIDED_TOUR_DONE_KEY || "rcr_guided_tour_v3_done") === "1";
+  } catch (e) {
+    return false;
+  }
+}
+
 function IntroFab() {
   const { tweaks } = window.useApp();
   if (tweaks.featGuidedTours === false) return null;
@@ -340,6 +348,7 @@ function IntroFab() {
     <button
       type="button"
       className="intro-fab"
+      data-tour="intro"
       onClick={startProductIntro}
       title="Product intro — full cinematic walkthrough (~60s)"
       aria-label="Play product intro"
@@ -355,6 +364,7 @@ function HelpButton() {
   if (tweaks.featGuidedTours === false) return null;
   const [open, setOpen] = useStateH(false);
   const [step, setStep] = useStateH(0);
+  const [showGuidedTourDot, setShowGuidedTourDot] = useStateH(() => !isGuidedTourDone());
 
   const pageName = GROUPS_MAP[route] || "This page";
   const pageIntro = PAGE_INTROS[route] || "Tips for using this screen.";
@@ -374,6 +384,13 @@ function HelpButton() {
       }
     } catch (e) {}
   }, [route, tweaks.featMorningBriefing]);
+
+  // Sync GUIDE notification dot when guided tour completes / resets
+  useEffectH(() => {
+    const sync = () => setShowGuidedTourDot(!isGuidedTourDone());
+    window.addEventListener("rcr-guided-tour-state", sync);
+    return () => window.removeEventListener("rcr-guided-tour-state", sync);
+  }, []);
 
   // Listen for external "start tour" trigger
   useEffectH(() => {
@@ -404,11 +421,17 @@ function HelpButton() {
     if (window.playLaunchIntro) window.playLaunchIntro();
   };
 
+  const startGuidedProductTour = () => {
+    setOpen(false);
+    if (window.startGuidedTour) window.startGuidedTour();
+  };
+
   return (
     <>
       <button
         type="button"
         className={"help-fab" + (open ? " open" : "")}
+        data-tour="guide"
         onClick={() => setOpen(o => !o)}
         title={open ? "Close page guide" : "Open page guide — plain-English help for this screen"}
         aria-label={open ? "Close guide" : "Open guide"}
@@ -419,6 +442,9 @@ function HelpButton() {
           <>
             <span className="help-fab-icon" aria-hidden="true">?</span>
             <span className="help-fab-label">GUIDE</span>
+            {showGuidedTourDot && (
+              <span className="help-fab-badge help-fab-badge-dot" title="Guided tour available" aria-hidden />
+            )}
           </>
         )}
       </button>
@@ -437,6 +463,13 @@ function HelpButton() {
               ▶ PRODUCT INTRO
             </button>
             <span className="help-intro-meta">10-scene walkthrough · scoring, pulse, deals, alerts, War Room</span>
+          </div>
+
+          <div className="help-guided-tour-row">
+            <button type="button" className="help-guided-tour-start" onClick={startGuidedProductTour}>
+              ◎ START GUIDED TOUR
+            </button>
+            <span className="help-guided-tour-meta">Spotlight walkthrough of chrome, launchers, hub, dashboard, and territory</span>
           </div>
 
           <div className="help-title">{cur.title}</div>

@@ -18,6 +18,7 @@ const files = [
   "role-scope.jsx",
   "product-enhancements.jsx",
   "chrome.jsx",
+  "mass-manage.jsx",
   "home-hub.jsx",
   "screens/deals.jsx",
   "screens/other.jsx",
@@ -43,6 +44,8 @@ const files = [
   "drilldowns.jsx",
   "tweaks-mount.jsx",
   "launcher-fabs.jsx",
+  "telescope.jsx",
+  "guided-tour.jsx",
   "help.jsx",
   "sidebar.jsx",
 ];

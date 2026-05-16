@@ -41,6 +41,7 @@ const TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
   "featLargerText": false,
   "featReducedMotion": false,
   "featMorningBriefing": false,
+  "featTelescope": true,
   "featHighContrastHelp": true,
   "featProblemPulse": true,
   "featExplainDrillHints": true,

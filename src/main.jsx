@@ -14,9 +14,11 @@ import "./revops/orbit-logo.css";
 import "./revops/orbit-logo.jsx";
 import "./revops/launch-intro.css";
 import "./revops/launch-intro.jsx";
+import "./revops/telescope.css";
 import "./revops/home-hub.css";
 import "./revops/home-hub.jsx";
 import "./revops/launcher-fabs.jsx";
+import "./revops/mass-manage.jsx";
 import "./revops/register.js";
 import { createRoot } from "react-dom/client";
 
@@ -35,6 +37,14 @@ const {
   HelpButton,
   useApp,
 } = window;
+
+/** Forward-outlook control — only while Orbit hub is open so it never stacks on dashboard chrome (e.g. WATCH). */
+function TelescopeDock() {
+  const { hubOpen, hubExiting } = useApp();
+  if (!window.TelescopeFab) return null;
+  if (!hubOpen || hubExiting) return null;
+  return <window.TelescopeFab />;
+}
 
 function ScreenRouter() {
   const { route, hubOpen, hubBackdropRoute, setRoute } = useApp();
@@ -95,9 +105,11 @@ function App() {
     <AppProvider>
       {window.LaunchIntroHost && <window.LaunchIntroHost />}
       <div className="term">
-        <TopBar />
-        {window.ScopeBanner && <window.ScopeBanner />}
-        <div style={{ overflow: "auto", background: "var(--bg)" }}>
+        <div className="term-top">
+          <TopBar />
+          {window.ScopeBanner && <window.ScopeBanner />}
+        </div>
+        <div className="app-main-scroll" style={{ overflow: "auto", background: "var(--bg)" }}>
           <ScreenRouter />
         </div>
         <RightSidebar />
@@ -105,21 +117,25 @@ function App() {
       </div>
       <CommandPalette />
       <AlertsInbox />
+      {window.MassManagePanel && <window.MassManagePanel />}
       <AIBar />
       <PopoutShell>
         <PopoutContent />
       </PopoutShell>
       <TweaksPanelMount />
-      <div className="app-bottom-right-dock">
-        {window.GoFab && <window.GoFab />}
-        {window.AskFab && <window.AskFab />}
-        <HelpButton />
-        {window.AlertsFab && <window.AlertsFab />}
-      </div>
       <div className="app-bottom-left-dock">
         {window.IntroFab && <window.IntroFab />}
         {window.HomeHubFunnelFab && <window.HomeHubFunnelFab />}
+        {window.GoFab && <window.GoFab />}
+        {window.AskFab && <window.AskFab />}
+        {window.AlertsFab && <window.AlertsFab />}
+        <HelpButton />
       </div>
+      <div className="app-bottom-right-dock">
+        <TelescopeDock />
+      </div>
+      {window.GuidedTourHost && <window.GuidedTourHost />}
+      {window.AppDockReserveSync && <window.AppDockReserveSync />}
       {window.HomeHubOverlay && <window.HomeHubOverlay />}
       {window.OnboardingChecklist && <window.OnboardingChecklist />}
       {window.CelebrationToast && <window.CelebrationToast />}

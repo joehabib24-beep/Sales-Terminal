@@ -63,10 +63,21 @@ body[data-paper="on"] .wf-bar.slp { background: #9a1a1a; }
 body[data-paper="on"] .wf-bar.wf-pull,
 body[data-paper="on"] .wf-bar.pull { background: #155f8a; }
 
-body[data-paper="on"] .help-fab {
-  background: linear-gradient(135deg, #fff8ea, #ece2cf);
-  border-color: #9a5f00;
-  color: #9a5f00;
+body[data-paper="on"] .app-bottom-left-dock .launcher-fab,
+body[data-paper="on"] .app-bottom-left-dock .intro-fab,
+body[data-paper="on"] .app-bottom-left-dock .help-fab,
+body[data-paper="on"] .app-bottom-left-dock .home-hub-orbit-btn,
+body[data-paper="on"] .app-bottom-right-dock .launcher-fab {
+  background: linear-gradient(180deg, #fff8ea 0%, #ece2cf 100%);
+  border-color: rgba(154, 95, 0, 0.38);
+  color: #3d3428;
+  box-shadow: 0 2px 12px rgba(40, 30, 10, 0.14), 0 0 0 1px rgba(40, 30, 10, 0.12);
+}
+
+body[data-paper="on"] .app-bottom-left-dock .help-fab.open {
+  background: color-mix(in srgb, #9a5f00 18%, #fff8ea);
+  color: #7a4a00;
+  border-color: rgba(154, 95, 0, 0.5);
 }
 
 body[data-paper="on"] .display-mode-swatch[data-ui="trading"],

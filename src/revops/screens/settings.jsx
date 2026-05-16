@@ -11,6 +11,7 @@ const FEATURE_GROUPS = [
       { key: "featWarRoomAutoplay", label: "War Room auto-rotate", hint: "Slides through top deals every 14 seconds" },
       { key: "featTickerTape", label: "Ticker tape", hint: "Scrolling wins and slips under the KPI row" },
       { key: "featPipelineFocus", label: "Pipeline Focus gauge", hint: "Quarter-by-quarter “what to work on” cards on Dashboard" },
+      { key: "featTelescope", label: "Telescope (Orbit)", hint: "Forward outlook in the hub — bottom-right while Orbit is open; hidden on other screens" },
       { key: "featGuidedTours", label: "Page guide (bottom-right)", hint: "Friendly walkthrough button on every screen" },
       { key: "featFocusMode", label: "Focus mode", hint: "Hides right sidebar for a cleaner canvas" },
       { key: "featReducedMotion", label: "Reduce motion", hint: "Turns off pulses, ticker, and War Room auto-advance" },

@@ -77,7 +77,7 @@ body[data-paper="on"] .rcr-toast {
 }
 
 @media (max-width: 900px) {
-  .term { grid-template-rows: auto auto 1fr auto; }
+  .term { grid-template-rows: auto minmax(0, 1fr) auto minmax(24px, auto); }
   .bar { flex-wrap: wrap; height: auto; min-height: 32px; }
   .bar-meta { display: none; }
   .display-mode-menu,

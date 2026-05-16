@@ -15,7 +15,7 @@ const ONBOARDING_STEPS = [
   { id: "role", label: "Pick your role view (top bar)", doneKey: "rcr_onboard_role" },
   { id: "display", label: "Try a display mode (Paper for board decks)", doneKey: "rcr_onboard_display" },
   { id: "alerts", label: "Open alerts and drill into one item", doneKey: "rcr_onboard_alerts" },
-  { id: "search", label: "Search a deal with ⌘K", doneKey: "rcr_onboard_search" },
+  { id: "search", label: "Open Launchpad with ⌘K", doneKey: "rcr_onboard_search" },
 ];
 
 
@@ -131,8 +131,24 @@ function OnboardingChecklist() {
   );
 }
 
+function massManagePaletteRow(setMassManage) {
+  return {
+    kind: "ACT",
+    label: "Mass Manage — red flags & rep check-ins",
+    hint: "Launchpad · manager queue",
+    action: () => setMassManage(true),
+  };
+}
+
+/** Mass Manage stays discoverable when the query looks manager / check-in related (not only when search is empty). */
+function wantsMassManagePaletteRow(term) {
+  if (!term) return true;
+  if (term.length > 48) return false;
+  return /mass|manag|check|huddle|1\s*:\s*1|red\s*flag|launch\s*pad|^lp$/i.test(term);
+}
+
 function buildPaletteItems(ctx) {
-  const { setRoute, openPopout, setAlerts, setAI, tweaks } = ctx;
+  const { setRoute, openPopout, setAlerts, setAI, tweaks, setMassManage } = ctx;
   const term = (ctx.q || "").toLowerCase().trim();
   const out = [];
 
@@ -187,9 +203,18 @@ function buildPaletteItems(ctx) {
     }));
   }
 
-  return term
+  const mmLabel = "Mass Manage — red flags & rep check-ins";
+  let result = term
     ? out.filter(it => it.label.toLowerCase().includes(term) || (it.hint && it.hint.toLowerCase().includes(term))).slice(0, 80)
-    : out.slice(0, 24);
+    : out.slice(0, 28);
+
+  if (typeof setMassManage === "function" && wantsMassManagePaletteRow(term)) {
+    const mm = massManagePaletteRow(setMassManage);
+    if (!result.some((it) => it.label === mmLabel)) {
+      result = [mm, ...result].slice(0, term ? 80 : 28);
+    }
+  }
+  return result;
 }
 
 function alertSuggestedAction(a, openPopout, setRoute, setAlerts) {

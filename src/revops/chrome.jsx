@@ -141,7 +141,7 @@ function TopBar() {
   const activeGroup = TABS.find(t => t.id === route)?.group;
 
   return (
-    <div className="bar">
+    <div className="bar" data-tour="top-bar">
       {GROUPS.map(g => {
         const tabs = TABS.filter(t => {
           if (t.group !== g.id) return false;
@@ -250,7 +250,7 @@ function Tape({ label = "PIPE TAPE" }) {
 
 // Command palette -----------------------------------------------------------
 function CommandPalette() {
-  const { palette, setPalette, setRoute, openPopout, setAlerts, setAI, tweaks } = useApp();
+  const { palette, setPalette, setRoute, openPopout, setAlerts, setAI, tweaks, setMassManage } = useApp();
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(0);
   const inputRef = useRef(null);
@@ -265,11 +265,11 @@ function CommandPalette() {
   const items = useMemo(() => {
     if (window.buildPaletteItems) {
       return window.buildPaletteItems({
-        q, setRoute, openPopout, setAlerts, setAI, tweaks,
+        q, setRoute, openPopout, setAlerts, setAI, tweaks, setMassManage,
       });
     }
     return [];
-  }, [q, tweaks.featAskClaude, setRoute, openPopout, setAlerts, setAI]);
+  }, [q, tweaks.featAskClaude, setRoute, openPopout, setAlerts, setAI, setMassManage]);
 
   if (!palette) return null;
 
@@ -285,12 +285,32 @@ function CommandPalette() {
   return (
     <div className="modal-back" onMouseDown={() => setPalette(false)}>
       <div className="palette" onMouseDown={e => e.stopPropagation()}>
+        <div className="palette-launchpad-strip" role="region" aria-label="Launchpad shortcuts">
+          <div className="palette-launchpad-strip-top">
+            <span className="palette-launchpad-kicker">Launchpad</span>
+            <span className="palette-launchpad-meta">⌘K · / · ⌘⇧M</span>
+          </div>
+          {typeof setMassManage === "function" && (
+            <div className="palette-launchpad-actions">
+              <button
+                type="button"
+                className="palette-launchpad-btn"
+                onClick={() => {
+                  setMassManage(true);
+                  setPalette(false);
+                }}
+              >
+                Mass manage
+              </button>
+            </div>
+          )}
+        </div>
         <div className="palette-bar">
           <span className="palette-prefix">⌘</span>
           <input ref={inputRef} value={q}
                  onChange={e => { setQ(e.target.value); setSel(0); }}
                  onKeyDown={onKey}
-                 placeholder="Search deals, accounts, reps, views, actions…"/>
+                 placeholder="Search deals, accounts, reps, views…"/>
           <span className="palette-hint">{items.length} match</span>
         </div>
         <div className="palette-list">
@@ -530,6 +550,7 @@ function AppProvider({ children }) {
     return "dash";
   });
   const [palette, setPalette] = useState(false);
+  const [massManage, setMassManage] = useState(false);
   const [alerts, setAlerts] = useState(false);
   const [ai, setAI] = useState(false);
   const [aiContext, setAIContext] = useState(null);
@@ -582,6 +603,18 @@ function AppProvider({ children }) {
       window.syncHubUrl(true, null, window.readHubPeriod?.() || null);
     }
   }, [route]);
+
+  /** After the cinematic intro (Enter Orbit / skip), open the hub overlay so users land in Orbit, not a bare dashboard. */
+  useEffect(() => {
+    const onLaunchComplete = () => {
+      openHubOverlay();
+      try {
+        if (window.setHomeStartPreference) window.setHomeStartPreference("home");
+      } catch (e) {}
+    };
+    window.addEventListener("rcr-launch-complete", onLaunchComplete);
+    return () => window.removeEventListener("rcr-launch-complete", onLaunchComplete);
+  }, [openHubOverlay]);
 
   const closeHubOverlay = useCallback(() => {
     if (!hubOpen) return;
@@ -682,12 +715,19 @@ function AppProvider({ children }) {
 
       // ⌘K palette / ⌘J ai always available
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPalette(p => !p); return; }
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "m") {
+        e.preventDefault();
+        setPalette(false);
+        setMassManage(true);
+        return;
+      }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "j") {
         if (tweaks.featAskClaude !== false) { e.preventDefault(); setAI(p => !p); }
         return;
       }
       if (e.key === "Escape") {
         if (popout) { closePopout(); return; }
+        if (massManage) { setMassManage(false); return; }
         if (hubOpen) { closeHubOverlay(); return; }
         setPalette(false); setAlerts(false); setAI(false); return;
       }
@@ -717,13 +757,14 @@ function AppProvider({ children }) {
     };
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
-  }, [popout, tweaks.featAskClaude, hubOpen, closeHubOverlay, openHubOverlay, setRoute]);
+  }, [popout, massManage, tweaks.featAskClaude, hubOpen, closeHubOverlay, openHubOverlay, setRoute, setMassManage, setPalette]);
 
   const ctx = {
     route, setRoute,
     hubOpen, hubExiting, hubBackdropRoute,
     openHubOverlay, closeHubOverlay, leaveHubToRoute,
     palette, setPalette,
+    massManage, setMassManage,
     alerts, setAlerts,
     ai, setAI, aiContext, setAIContext,
     popout, openPopout, closePopout,
